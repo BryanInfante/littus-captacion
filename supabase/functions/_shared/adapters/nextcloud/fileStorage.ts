@@ -17,6 +17,7 @@ const LEGACY_PHOTO_FILENAME =
 const PHOTO_FILENAME = /^foto\.(jpg|png)$/;
 // Participant folder: `<SURNAMES NAMES> - <DOCUMENT>` or just `<DOCUMENT>`.
 const PARTICIPANT_FOLDER = /^([A-Z0-9]+( [A-Z0-9]+)* - )?[0-9A-Z-]+$/;
+const DAV_RESPONSE_LIMIT = 64 * 1024;
 
 const segments = (path: string): string[] => {
   const values = path.split("/");
@@ -46,10 +47,180 @@ const send = async (
   init: RequestInit,
 ): Promise<Response> => {
   try {
-    return await fetcher(input, init);
+    return await fetcher(input, { ...init, redirect: "manual" });
   } catch {
     throw new FileStorageUnavailableError(operation);
   }
+};
+
+type DavResource = {
+  readonly href: string;
+  readonly collection: boolean;
+  readonly contentType?: string;
+  readonly contentLength?: number;
+};
+
+const escapeRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const xmlText = (value: string): string | undefined => {
+  if (/<|&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[\da-f]+);)/i.test(value)) {
+    return undefined;
+  }
+  return value.replace(
+    /&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi,
+    (entity, name: string) => {
+      if (name === "amp") return "&";
+      if (name === "lt") return "<";
+      if (name === "gt") return ">";
+      if (name === "quot") return '"';
+      if (name === "apos") return "'";
+      const code = name.startsWith("#x")
+        ? Number.parseInt(name.slice(2), 16)
+        : Number.parseInt(name.slice(1), 10);
+      return Number.isSafeInteger(code) && code >= 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : entity;
+    },
+  );
+};
+
+// Accept only the DAV multistatus subset needed for one resource. Namespace
+// declarations belong on the root; descendant rebinding and XML wrappers fail
+// closed rather than being interpreted as DAV.
+const parseDavResource = (body: string): DavResource | undefined => {
+  if (body.length > DAV_RESPONSE_LIMIT || /<!DOCTYPE|<!ENTITY/i.test(body)) {
+    return undefined;
+  }
+  let document = body.trim().replace(/^\uFEFF/, "");
+  document = document.replace(/^<\?xml\b[^?]*\?>\s*/i, "");
+  const root = document.match(/^<([A-Za-z_][\w.-]*:)?multistatus\b([^>]*)>/i);
+  if (!root) return undefined;
+  const prefix = root[1] ?? "";
+  const namespace = prefix
+    ? new RegExp(
+      `\\bxmlns:${escapeRegExp(prefix.slice(0, -1))}\\s*=\\s*(["'])DAV:\\1`,
+      "i",
+    )
+    : /\bxmlns\s*=\s*(["'])DAV:\1/i;
+  if (!namespace.test(root[2])) return undefined;
+  const rootClose = new RegExp(
+    `</${escapeRegExp(prefix)}multistatus\\s*>$`,
+    "i",
+  );
+  const closing = document.match(rootClose);
+  if (!closing || closing.index === undefined) return undefined;
+  const rootContent = document.slice(root[0].length, closing.index);
+  const tag = (name: string) => `${escapeRegExp(prefix)}${name}`;
+  const responseMatch = rootContent.match(
+    new RegExp(
+      `^\\s*<${tag("response")}\\b[^>]*>([\\s\\S]*?)<\\/${
+        tag("response")
+      }\\s*>\\s*$`,
+      "i",
+    ),
+  );
+  if (!responseMatch) return undefined;
+  const responseBody = responseMatch[1];
+  if (
+    /<[A-Za-z_][\w.-]*(?::[\w.-]+)?\b[^>]*\sxmlns(?::[\w.-]+)?\s*=/i.test(
+      rootContent,
+    )
+  ) return undefined;
+  const hrefMatch = responseBody.match(
+    new RegExp(`<${tag("href")}\\b[^>]*>([\\s\\S]*?)<\\/${tag("href")}>`, "i"),
+  );
+  const href = hrefMatch && xmlText(hrefMatch[1].trim());
+  const propstatMatch = responseBody.match(
+    new RegExp(
+      `<${tag("propstat")}\\b[^>]*>([\\s\\S]*?)<\\/${tag("propstat")}>`,
+      "i",
+    ),
+  );
+  if (!href || !propstatMatch) return undefined;
+  const propstat = propstatMatch[1];
+  const statusMatch = propstat.match(
+    new RegExp(
+      `<${
+        tag("status")
+      }\\b[^>]*>\\s*HTTP/1\\.[01] 2\\d\\d(?:\\s[^<]*)?\\s*<\\/${
+        tag("status")
+      }>`,
+      "i",
+    ),
+  );
+  if (!statusMatch) return undefined;
+  const propMatch = propstat.match(
+    new RegExp(`<${tag("prop")}\\b[^>]*>([\\s\\S]*?)<\\/${tag("prop")}>`, "i"),
+  );
+  if (!propMatch) return undefined;
+  const properties = propMatch[1];
+  const collection = new RegExp(
+    `<${tag("resourcetype")}\\b[^>]*>[\\s\\S]*?<${
+      tag("collection")
+    }\\b[^>]*/?>[\\s\\S]*?<\\/${tag("resourcetype")}>`,
+    "i",
+  ).test(properties);
+  const value = (name: string): string | undefined => {
+    const match = properties.match(
+      new RegExp(`<${tag(name)}\\b[^>]*>([\\s\\S]*?)<\\/${tag(name)}>`, "i"),
+    );
+    return match ? xmlText(match[1].trim()) : undefined;
+  };
+  const rawLength = value("getcontentlength");
+  const contentLength = rawLength && /^\d+$/.test(rawLength)
+    ? Number(rawLength)
+    : undefined;
+  return {
+    href,
+    collection,
+    contentType: value("getcontenttype"),
+    contentLength: Number.isSafeInteger(contentLength)
+      ? contentLength
+      : undefined,
+  };
+};
+
+const propfind = async (
+  operation: FileStorageOperation,
+  fetcher: typeof fetch,
+  href: string,
+  authorization: string,
+): Promise<DavResource> => {
+  const response = await send(operation, fetcher, href, {
+    method: "PROPFIND",
+    headers: { Authorization: authorization, Depth: "0" },
+  });
+  if (response.status !== 207) {
+    throw new FileStorageUnavailableError(operation, response.status);
+  }
+  let body: string;
+  try {
+    body = await response.text();
+  } catch {
+    throw new FileStorageUnavailableError(operation, response.status);
+  }
+  const resource = parseDavResource(body);
+  if (!resource) {
+    throw new FileStorageUnavailableError(operation, response.status);
+  }
+  const requested = new URL(href);
+  let returned: URL;
+  try {
+    returned = new URL(resource.href, requested);
+  } catch {
+    throw new FileStorageUnavailableError(operation, response.status);
+  }
+  if (
+    returned.origin !== requested.origin ||
+    (returned.pathname !== requested.pathname &&
+      !(resource.collection && !requested.pathname.endsWith("/") &&
+        returned.pathname === `${requested.pathname}/`)) ||
+    returned.search !== "" || returned.hash !== ""
+  ) {
+    throw new FileStorageUnavailableError(operation, response.status);
+  }
+  return resource;
 };
 
 export const createNextcloudFileStorage = (
@@ -67,18 +238,29 @@ export const createNextcloudFileStorage = (
   const ensureDirectory = async (path: string): Promise<void> => {
     const all = [...basePath, ...segments(path)];
     for (let index = 1; index <= all.length; index++) {
+      const target = `${config.webdavUrl.replace(/\/$/, "")}/${
+        all.slice(0, index).map(encodeURIComponent).join("/")
+      }`;
       const response = await send(
         "directory",
         fetcher,
-        `${config.webdavUrl.replace(/\/$/, "")}/${
-          all.slice(0, index).map(encodeURIComponent).join("/")
-        }`,
+        target,
         {
           method: "MKCOL",
           headers: { Authorization: authorization },
         },
       );
-      if (response.status !== 201 && response.status !== 405) {
+      if (response.status === 405) {
+        const resource = await propfind(
+          "directory",
+          fetcher,
+          target,
+          authorization,
+        );
+        if (!resource.collection) {
+          throw new FileStorageUnavailableError("directory", response.status);
+        }
+      } else if (response.status !== 201) {
         throw new FileStorageUnavailableError("directory", response.status);
       }
     }
@@ -94,8 +276,22 @@ export const createNextcloudFileStorage = (
           type: contentType,
         }),
       });
-      if (!response.ok) {
+      if (response.status !== 201 && response.status !== 204) {
         throw new FileStorageUnavailableError("upload", response.status);
+      }
+      const resource = await propfind(
+        "upload",
+        fetcher,
+        url(path),
+        authorization,
+      );
+      const expectedType = contentType.toLowerCase();
+      if (
+        resource.collection ||
+        resource.contentType?.toLowerCase() !== expectedType ||
+        resource.contentLength !== bytes.byteLength
+      ) {
+        throw new FileStorageUnavailableError("upload", 207);
       }
     },
     delete: async (path) => {

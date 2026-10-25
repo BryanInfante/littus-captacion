@@ -9,6 +9,22 @@ const config = {
   rootDirectory: "Littus Root",
 };
 
+const davResource = (href: string, properties: string) =>
+  new Response(
+    `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:s="http://sabredav.org/ns"><d:response><d:href>${href}</d:href><d:propstat><d:prop>${properties}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`,
+    {
+      status: 207,
+      headers: { "Content-Type": "application/xml; charset=utf-8" },
+    },
+  );
+const fileEvidence = (href: string, type = "image/jpeg", length = 1) =>
+  davResource(
+    href,
+    `<d:resourcetype/><d:getcontenttype>${type}</d:getcontenttype><d:getcontentlength>${length}</d:getcontentlength>`,
+  );
+const collectionEvidence = (href: string) =>
+  davResource(href, "<d:resourcetype><d:collection/></d:resourcetype>");
+
 Deno.test("Nextcloud storage creates directories accepting 201 and 405, then uploads and deletes with Basic auth", async () => {
   const calls: { url: string; method: string; authorization: string | null }[] =
     [];
@@ -18,8 +34,20 @@ Deno.test("Nextcloud storage creates directories accepting 201 and 405, then upl
       method: init?.method ?? "GET",
       authorization: new Headers(init?.headers).get("authorization"),
     });
-    const status = calls.length === 2 ? 405 : 201;
-    return Promise.resolve(new Response(null, { status }));
+    if (init?.method === "MKCOL") {
+      return Promise.resolve(
+        new Response(null, { status: calls.length === 2 ? 405 : 201 }),
+      );
+    }
+    if (init?.method === "PROPFIND") {
+      const href = new URL(String(input)).pathname;
+      return Promise.resolve(
+        href.endsWith("foto.jpg")
+          ? fileEvidence(href, "image/jpeg", 3)
+          : collectionEvidence(href),
+      );
+    }
+    return Promise.resolve(new Response(null, { status: 204 }));
   });
   const path =
     "inscripciones/ultrasonido-nivel-ii/MUNOZ PENA JOSE LUIS - 0912345678/foto.jpg";
@@ -27,7 +55,7 @@ Deno.test("Nextcloud storage creates directories accepting 201 and 405, then upl
   await storage.delete(path);
   assertEquals(calls[0].method, "MKCOL");
   assertEquals(calls[1].method, "MKCOL");
-  assertEquals(calls.at(-2)?.method, "PUT");
+  assertEquals(calls.some((call) => call.method === "PUT"), true);
   assertEquals(calls.at(-1)?.method, "DELETE");
   assertEquals(
     calls.every((call) =>
@@ -63,8 +91,11 @@ Deno.test("Nextcloud storage rejects unsafe relative paths and unexpected WebDAV
 
 Deno.test("Nextcloud storage keeps accepting the legacy photo layout", async () => {
   const urls: string[] = [];
-  const storage = createNextcloudFileStorage(config, (input) => {
+  const storage = createNextcloudFileStorage(config, (input, init) => {
     urls.push(String(input));
+    if (init?.method === "PROPFIND") {
+      return Promise.resolve(fileEvidence(new URL(String(input)).pathname));
+    }
     return Promise.resolve(new Response(null, { status: 201 }));
   });
   await storage.upload(
@@ -80,8 +111,13 @@ Deno.test("Nextcloud storage keeps accepting the legacy photo layout", async () 
 
 Deno.test("Nextcloud storage encodes the participant folder and rejects unsafe folders or filenames", async () => {
   const urls: string[] = [];
-  const storage = createNextcloudFileStorage(config, (input) => {
+  const storage = createNextcloudFileStorage(config, (input, init) => {
     urls.push(String(input));
+    if (init?.method === "PROPFIND") {
+      return Promise.resolve(
+        fileEvidence(new URL(String(input)).pathname, "image/png"),
+      );
+    }
     return Promise.resolve(new Response(null, { status: 201 }));
   });
   await storage.upload(
@@ -139,6 +175,169 @@ const upload = (fetcher: typeof fetch) =>
     new Uint8Array([1]),
     "image/jpeg",
   );
+
+Deno.test("Nextcloud storage rejects a 200 HTML response instead of accepting a PUT", async () => {
+  const error = await failure(() =>
+    upload((_input, init) =>
+      Promise.resolve(
+        new Response("<html>login</html>", {
+          status: init?.method === "PUT" ? 200 : 201,
+          headers: { "Content-Type": "text/html" },
+        }),
+      )
+    )
+  );
+  assertEquals([error.operation, error.status], ["upload", 200]);
+});
+
+Deno.test("Nextcloud storage disables redirects and rejects a redirected MKCOL", async () => {
+  const requests: RequestInit[] = [];
+  const error = await failure(() =>
+    upload((_input, init) => {
+      requests.push(init ?? {});
+      return Promise.resolve(
+        new Response(null, { status: init?.method === "MKCOL" ? 302 : 201 }),
+      );
+    })
+  );
+  assertEquals([error.operation, error.status], ["directory", 302]);
+  assertEquals(
+    requests.every((request) => request.redirect === "manual"),
+    true,
+  );
+});
+
+Deno.test("Nextcloud storage rejects MKCOL 405 without verified collection evidence", async () => {
+  const methods: string[] = [];
+  const error = await failure(() =>
+    upload((_input, init) => {
+      methods.push(init?.method ?? "GET");
+      if (init?.method === "PROPFIND") {
+        return Promise.resolve(
+          new Response("<html>not DAV</html>", { status: 207 }),
+        );
+      }
+      return Promise.resolve(
+        new Response(null, { status: init?.method === "MKCOL" ? 405 : 201 }),
+      );
+    })
+  );
+  assertEquals([error.operation, error.status], ["directory", 207]);
+  assertEquals(methods.includes("PUT"), false);
+});
+
+Deno.test("Nextcloud storage rejects an uploaded file missing from DAV verification", async () => {
+  const methods: string[] = [];
+  const error = await failure(() =>
+    upload((_input, init) => {
+      methods.push(init?.method ?? "GET");
+      if (init?.method === "MKCOL") {
+        return Promise.resolve(new Response(null, { status: 201 }));
+      }
+      if (init?.method === "PUT") {
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      return Promise.resolve(new Response(null, { status: 404 }));
+    })
+  );
+  assertEquals([error.operation, error.status], ["upload", 404]);
+  assertEquals(methods.at(-1), "PROPFIND");
+});
+
+Deno.test("Nextcloud storage verifies each named directory and the exact uploaded file", async () => {
+  const calls: { url: string; method: string; headers: Headers }[] = [];
+  const uploaded = new Set<string>();
+  const expectedSuffix =
+    "/Littus%20Root/inscripciones/event/PEREZ%20ANA%20-%20AB123456/foto.jpg";
+  const storage = createNextcloudFileStorage(config, (input, init) => {
+    const call = {
+      url: String(input),
+      method: init?.method ?? "GET",
+      headers: new Headers(init?.headers),
+    };
+    calls.push(call);
+    if (call.method === "MKCOL") {
+      return Promise.resolve(new Response(null, { status: 405 }));
+    }
+    if (call.method === "PROPFIND" && call.headers.get("depth") === "0") {
+      const href = new URL(call.url).pathname;
+      if (href.endsWith("foto.jpg")) {
+        return Promise.resolve(
+          uploaded.has(call.url)
+            ? fileEvidence(href)
+            : new Response(null, { status: 404 }),
+        );
+      }
+      return Promise.resolve(collectionEvidence(`${href}/`));
+    }
+    if (call.method === "PUT") {
+      uploaded.add(call.url);
+      return Promise.resolve(new Response(null, { status: 201 }));
+    }
+    throw new Error(`Unexpected method ${call.method}`);
+  });
+  await storage.upload(photoPath, new Uint8Array([1]), "image/jpeg");
+  const directoryChecks = calls.filter((call) => call.method === "PROPFIND");
+  assertEquals(directoryChecks.length, 5);
+  assertEquals(
+    directoryChecks.every((call) => call.headers.get("depth") === "0"),
+    true,
+  );
+  assertEquals(
+    directoryChecks.some((call) =>
+      new URL(call.url).pathname === "/remote.php/dav/files/user/Littus%20Root"
+    ),
+    true,
+  );
+  assertEquals(
+    directoryChecks.some((call) =>
+      new URL(call.url).pathname.endsWith(
+        "/PEREZ%20ANA%20-%20AB123456",
+      )
+    ),
+    true,
+  );
+  assertEquals(calls.some((call) => call.url.endsWith(expectedSuffix)), true);
+  assertEquals(calls.at(-1)?.method, "PROPFIND");
+  assertEquals(
+    calls.every((call) =>
+      call.headers.get("authorization") ===
+        `Basic ${btoa("fixture-user:fixture-password")}`
+    ),
+    true,
+  );
+});
+
+Deno.test("Nextcloud storage rejects wrapped, malformed, or namespace-spoofed DAV XML", async () => {
+  const validResponse = `<d:response><d:href>${
+    new URL(config.webdavUrl).pathname
+  }/Littus%20Root/inscripciones/event/PEREZ%20ANA%20-%20AB123456/foto.jpg</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontenttype>image/jpeg</d:getcontenttype><d:getcontentlength>1</d:getcontentlength></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`;
+  const cases = [
+    `<html><d:multistatus xmlns:d="DAV:">${validResponse}</d:multistatus></html>`,
+    `<d:multistatus xmlns:d="DAV:">${validResponse}`,
+    `<x:multistatus xmlns:x="urn:not-dav">${
+      validResponse.replaceAll("d:", "x:")
+    }</x:multistatus>`,
+    `<d:multistatus xmlns:d="DAV:"><d:response xmlns:d="urn:not-dav">${
+      validResponse.slice("<d:response>".length, -"</d:response>".length)
+    }</d:response></d:multistatus>`,
+    `<d:multistatus xmlns:d="DAV:"><html><body>${validResponse}</body></html></d:multistatus>`,
+  ];
+  for (const body of cases) {
+    const error = await failure(() =>
+      upload((_input, init) =>
+        Promise.resolve(
+          init?.method === "MKCOL"
+            ? new Response(null, { status: 201 })
+            : init?.method === "PUT"
+            ? new Response(null, { status: 204 })
+            : new Response(body, { status: 207 }),
+        )
+      )
+    );
+    assertEquals([error.operation, error.status], ["upload", 207]);
+  }
+});
 
 Deno.test("Nextcloud storage reports the WebDAV status of a failed MKCOL", async () => {
   const error = await failure(() =>

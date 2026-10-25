@@ -92,6 +92,19 @@ Deno.test("public-api creates and compensates inspector registrations against lo
     if (method === "MKCOL") {
       return Promise.resolve(new Response(null, { status: 405 }));
     }
+    if (method === "PROPFIND") {
+      const href = new URL(String(input)).pathname;
+      const collection = !href.endsWith("/foto.jpg");
+      const properties = collection
+        ? "<d:resourcetype><d:collection/></d:resourcetype>"
+        : "<d:resourcetype/><d:getcontenttype>image/jpeg</d:getcontenttype><d:getcontentlength>3</d:getcontentlength>";
+      return Promise.resolve(
+        new Response(
+          `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>${href}</d:href><d:propstat><d:prop>${properties}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`,
+          { status: 207, headers: { "Content-Type": "application/xml" } },
+        ),
+      );
+    }
     if (method === "PUT" && failNextUpload) {
       failNextUpload = false;
       return Promise.resolve(new Response(null, { status: 500 }));
