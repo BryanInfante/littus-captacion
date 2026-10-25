@@ -25,7 +25,7 @@ production data deletion, URL changes, or frontend changes. Deleting the reporte
 
 ## Tasks
 
-- [ ] NC-01: Reject false DAV successes and verify photo persistence.
+- [x] NC-01: Reject false DAV successes and verify photo persistence.
   - Route: delegated direct; new validation logic and regression tests require
     reading before writing and multiple non-trivial files.
   - Accept only PUT 201/204, disable redirect following, confirm MKCOL 405 with
@@ -43,17 +43,23 @@ production data deletion, URL changes, or frontend changes. Deleting the reporte
     focused tests 23/23. Parent focused adapter spot check passed 14/14.
   - DB integration and live Nextcloud checks: not run; no remote authorization.
   - Implementation commit: 23d36a4; size exception accepted. Native assessment is
-    medium, review due (slice_budget_reached). Final pre-commit functional check:
+    medium, review due (slice_budget_reached). User explicitly declined native
+    review for this candidate; exact decline returned declined_this_candidate
+    and matched the target. No review approval or receipt is claimed. Future
+    reviews remain enabled. Independent verification passed. Final functional check:
     deno task check passed (259 tests, 46 steps). Pre-commit
     assessment unavailable due to untracked task document; never treated as low
     risk. Reassess the committed work unit against branch point when committed.
 
 ## Progress and next step
 
-Local implementation and checks complete; NC-01 remains open until work-unit
-commit and applicable native review handling. DAV parsing intentionally supports
+Local implementation, work-unit commit, checks, and review consent handling are
+complete. DAV parsing intentionally supports
 a narrow subset; unsupported descendant namespace declarations fail closed.
 Production cause and live compatibility remain unverified. Preserve the reported
 04:20 UTC profile; deletion permission has not been granted. Implementation is
-committed locally; next follow native review consent. A staged diff check found
+committed locally; native review was skipped by explicit user choice. A staged diff check found
 an extra blank line at EOF in this document; normalized before review freeze.
+
+Next: publishing, deployment, live Nextcloud verification, and deletion of the
+reported profile each remain outside this local task's authorization.
