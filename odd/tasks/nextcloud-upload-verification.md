@@ -1,4 +1,4 @@
-﻿# Verify Nextcloud photo persistence
+# Verify Nextcloud photo persistence
 
 ## Objective and evidence
 
@@ -42,7 +42,9 @@ production data deletion, URL changes, or frontend changes. Deleting the reporte
     reproduced and confirmed correction of namespace rebinding and nested HTML;
     focused tests 23/23. Parent focused adapter spot check passed 14/14.
   - DB integration and live Nextcloud checks: not run; no remote authorization.
-  - Commit and native review: pending; size exception accepted. Pre-commit
+  - Implementation commit: 23d36a4; size exception accepted. Native assessment is
+    medium, review due (slice_budget_reached). Final pre-commit functional check:
+    deno task check passed (259 tests, 46 steps). Pre-commit
     assessment unavailable due to untracked task document; never treated as low
     risk. Reassess the committed work unit against branch point when committed.
 
@@ -52,6 +54,6 @@ Local implementation and checks complete; NC-01 remains open until work-unit
 commit and applicable native review handling. DAV parsing intentionally supports
 a narrow subset; unsupported descendant namespace declarations fail closed.
 Production cause and live compatibility remain unverified. Preserve the reported
-04:20 UTC profile; deletion permission has not been granted. Next: commit the
-verified work unit, then assess it and follow native consent.
-
+04:20 UTC profile; deletion permission has not been granted. Implementation is
+committed locally; next follow native review consent. A staged diff check found
+an extra blank line at EOF in this document; normalized before review freeze.
