@@ -77,27 +77,40 @@ Deno.test("public-api creates and compensates inspector registrations against lo
     contentType: string | null;
   }[] = [];
   let failNextUpload = false;
+  // Files the fake server stored, keyed by URL path, so PROPFIND reports what
+  // the PUT actually sent (type and size), like Nextcloud does.
+  const storedFiles = new Map<string, { type: string; size: number }>();
   const fileStorage = createNextcloudFileStorage({
     webdavUrl: WEBDAV_URL,
     username: "local-fixture",
     appPassword: "local-fixture-only",
     rootDirectory: STORAGE_ROOT,
-  }, (input, init) => {
+  }, async (input, init) => {
     const method = init?.method ?? "GET";
-    webdavCalls.push({
-      url: String(input),
-      method,
-      contentType: new Headers(init?.headers).get("content-type"),
-    });
+    const href = new URL(String(input)).pathname;
+    const contentType = new Headers(init?.headers).get("content-type");
+    webdavCalls.push({ url: String(input), method, contentType });
     if (method === "MKCOL") {
-      return Promise.resolve(new Response(null, { status: 405 }));
+      return new Response(null, { status: 405 });
+    }
+    if (method === "PROPFIND") {
+      const file = storedFiles.get(href);
+      const properties = file === undefined
+        ? "<d:resourcetype><d:collection/></d:resourcetype>"
+        : `<d:resourcetype/><d:getcontenttype>${file.type}</d:getcontenttype><d:getcontentlength>${file.size}</d:getcontentlength>`;
+      return new Response(
+        `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>${href}</d:href><d:propstat><d:prop>${properties}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`,
+        { status: 207, headers: { "Content-Type": "application/xml" } },
+      );
     }
     if (method === "PUT" && failNextUpload) {
       failNextUpload = false;
-      return Promise.resolve(new Response(null, { status: 500 }));
+      return new Response(null, { status: 500 });
     }
     if (method === "PUT") {
-      return Promise.resolve(new Response(null, { status: 201 }));
+      const body = await new Response(init?.body).arrayBuffer();
+      storedFiles.set(href, { type: contentType ?? "", size: body.byteLength });
+      return new Response(null, { status: 201 });
     }
     if (method === "DELETE") {
       return Promise.resolve(new Response(null, { status: 404 }));
