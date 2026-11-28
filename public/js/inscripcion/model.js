@@ -26,12 +26,13 @@
  * @property {string} email
  * @property {boolean} marketingConsent
  * @property {{ nombres: string, apellidos: string, documento: string, pais: string,
- *   experienciaAnios: string, empleadorDeclarado: string, sinEmpleador: boolean,
+ *   celular: string, experienciaAnios: string, empleadorDeclarado: string, sinEmpleador: boolean,
  *   consentimientoDatos: boolean, foto: File | null } | undefined} [inspectorProfile]
  */
 
 /** @typedef {{ name?: string, email?: string, challenge?: string, nombres?: string,
- *   apellidos?: string, documento?: string, pais?: string, experienciaAnios?: string,
+ *   apellidos?: string, documento?: string, pais?: string, celular?: string,
+ *   experienciaAnios?: string,
  *   empleadorDeclarado?: string, foto?: string, consentimientoDatos?: string }} FieldErrors */
 
 /**
@@ -55,6 +56,7 @@ const NAME_LENGTH = { min: 2, max: 120 };
 const EMAIL_LENGTH = { min: 6, max: 254 };
 const EMAIL_FORMAT = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 const DOCUMENT_FORMAT = /^[0-9A-Z-]{6,20}$/;
+const CELULAR_FORMAT = /^\+[1-9][0-9]{7,14}$/;
 const MAX_INSPECTOR_PHOTO_BYTES = 5 * 1024 * 1024;
 
 export const CHALLENGE_REQUIRED =
@@ -169,6 +171,7 @@ export const validateRegistration = (
     const documento = profile?.documento.replace(/\s+/g, "").toUpperCase() ??
       "";
     const pais = profile?.pais.trim().replace(/\s+/gu, " ") ?? "";
+    const celular = profile?.celular.replace(/[\s\-()]/gu, "") ?? "";
     const experienceText = profile?.experienciaAnios.trim() ?? "";
     const empleadorDeclarado =
       profile?.empleadorDeclarado.trim().replace(/\s+/gu, " ") ?? "";
@@ -195,6 +198,10 @@ export const validateRegistration = (
     }
     if ([...pais].length < 2 || [...pais].length > 60) {
       errors.pais = "Escribe un país de entre 2 y 60 caracteres.";
+    }
+    if (!CELULAR_FORMAT.test(celular)) {
+      errors.celular =
+        "Ingresa tu celular con código de país, por ejemplo +51 987 654 321.";
     }
     const experience = Number(experienceText);
     if (
@@ -230,6 +237,7 @@ export const validateRegistration = (
         apellidos,
         documento,
         pais,
+        celular,
         experienciaAnios: experience,
         empleadorDeclarado: profile?.sinEmpleador ? "" : empleadorDeclarado,
         sinEmpleador: profile?.sinEmpleador === true,

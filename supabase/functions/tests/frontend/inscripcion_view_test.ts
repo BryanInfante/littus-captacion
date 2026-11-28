@@ -241,6 +241,7 @@ Deno.test("inspector events render the accessible required ficha without a gener
       ["apellidos", "Apellidos *"],
       ["documento", "Número de documento de identidad *"],
       ["pais", "País *"],
+      ["celular", "Celular (con código de país) *"],
       ["experiencia-anios", "Años de experiencia *"],
       ["foto", "Foto *"],
     ]
@@ -283,6 +284,7 @@ Deno.test("inspector events render the accessible required ficha without a gener
       "apellidos",
       "documento",
       "pais",
+      "celular",
       "experiencia-anios",
       "empleador-declarado",
       "foto",
@@ -458,6 +460,7 @@ Deno.test("an inspector event adds the ficha and photo fieldsets in order", asyn
       ids: [
         "documento",
         "pais",
+        "celular",
         "experiencia-anios",
         "empleador-declarado",
         "sin-empleador",

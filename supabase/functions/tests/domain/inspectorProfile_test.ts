@@ -10,6 +10,7 @@ const fields = {
   apellidos: " pérez ",
   documento: " ab 12-3456 ",
   pais: " Ecuador ",
+  celular: " +51 (987) 654-321 ",
   experiencia_anios: "0",
   empleador_declarado: " Taller Norte ",
   sin_empleador: false,
@@ -24,9 +25,38 @@ Deno.test("inspector profile normalizes fields and derives consent time from ser
   assertEquals(parsed.nombreCompleto, "ANA MARÍA PÉREZ");
   assertEquals(parsed.documento, "AB12-3456");
   assertEquals(parsed.pais, "Ecuador");
+  assertEquals(parsed.celular, "+51987654321");
   assertEquals(parsed.experienciaAnios, 0);
   assertEquals(parsed.empleadorDeclarado, "Taller Norte");
   assertEquals(parsed.consentimientoDatosEn, "2026-10-24T12:00:00.000Z");
+});
+
+Deno.test("inspector profile requires a normalized international celular", () => {
+  assertEquals(
+    parseInspectorProfile({ ...fields, celular: "+1 202-555-0143" }, new Date())
+      .celular,
+    "+12025550143",
+  );
+  const { celular: _omitted, ...withoutCelular } = fields;
+  assertThrows(() => parseInspectorProfile(withoutCelular, new Date()));
+  for (
+    const celular of [
+      "",
+      "987654321",
+      "+51 98765",
+      "+1234567890123456",
+      "+0 51987654321",
+      "+51 98765432a",
+      "++51987654321",
+      "+51987654321 ext 2",
+      12345678,
+      null,
+    ]
+  ) {
+    assertThrows(() =>
+      parseInspectorProfile({ ...fields, celular }, new Date())
+    );
+  }
 });
 
 Deno.test("inspector profile rejects invalid bounds, consent and employer XOR", () => {

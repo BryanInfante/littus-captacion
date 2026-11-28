@@ -116,6 +116,7 @@ export type Database = {
         Row: {
           "actualizado_en": string;
           "apellidos": string;
+          "celular": string | null;
           "consentimiento_datos_en": string;
           "correo": string;
           "creado_en": string;
@@ -137,6 +138,7 @@ export type Database = {
         Insert: {
           "actualizado_en"?: string;
           "apellidos": string;
+          "celular"?: string | null;
           "consentimiento_datos_en": string;
           "correo": string;
           "creado_en"?: string;
@@ -157,6 +159,7 @@ export type Database = {
         Update: {
           "actualizado_en"?: string;
           "apellidos"?: string;
+          "celular"?: string | null;
           "consentimiento_datos_en"?: string;
           "correo"?: string;
           "creado_en"?: string;

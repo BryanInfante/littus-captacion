@@ -14,6 +14,7 @@ const makeProfile = () => ({
   nombreCompleto: "ANA PEREZ",
   documento: "AB123456",
   pais: "Ecuador",
+  celular: "+51987654321",
   experienciaAnios: 0,
   empleadorDeclarado: null,
   sinEmpleador: true,

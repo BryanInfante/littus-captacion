@@ -207,6 +207,7 @@ Deno.test("inspector profile validation normalizes values and enforces mirrored 
       apellidos: " Pérez ",
       documento: " ab c12345 ",
       pais: " Ecuador ",
+      celular: " +51 (987) 654-321 ",
       experienciaAnios: "0",
       empleadorDeclarado: "",
       sinEmpleador: true,
@@ -225,6 +226,7 @@ Deno.test("inspector profile validation normalizes values and enforces mirrored 
         apellidos: "Pérez",
         documento: "ABC12345",
         pais: "Ecuador",
+        celular: "+51987654321",
         experienciaAnios: 0,
         empleadorDeclarado: "",
         sinEmpleador: true,
@@ -243,6 +245,7 @@ Deno.test("inspector profile validation normalizes values and enforces mirrored 
       apellidos: "B",
       documento: "bad!",
       pais: "",
+      celular: "12345",
       experienciaAnios: "61",
       empleadorDeclarado: "Empresa",
       sinEmpleador: true,
@@ -258,6 +261,7 @@ Deno.test("inspector profile validation normalizes values and enforces mirrored 
     Object.keys(invalid.errors).sort(),
     [
       "apellidos",
+      "celular",
       "consentimientoDatos",
       "documento",
       "empleadorDeclarado",
@@ -278,6 +282,7 @@ Deno.test("inspector profile validation normalizes values and enforces mirrored 
         apellidos: "Pérez",
         documento: "ABC12345",
         pais: "E".repeat(61),
+        celular: "+51987654321",
         experienciaAnios: "061",
         empleadorDeclarado: "X".repeat(121),
         sinEmpleador: false,
@@ -293,6 +298,51 @@ Deno.test("inspector profile validation normalizes values and enforces mirrored 
     Object.keys(boundary.errors).sort(),
     ["empleadorDeclarado", "experienciaAnios", "pais"].sort(),
   );
+});
+
+Deno.test("inspector celular is normalized to E.164 and rejected otherwise", () => {
+  const photo = new File([new Uint8Array([1])], "foto.png", {
+    type: "image/png",
+  });
+  const run = (celular: string) =>
+    validateRegistration({
+      name: "",
+      email: "ana@example.com",
+      marketingConsent: false,
+      inspectorProfile: {
+        nombres: "Ana",
+        apellidos: "Pérez",
+        documento: "ABC12345",
+        pais: "Ecuador",
+        celular,
+        experienciaAnios: "8",
+        empleadorDeclarado: "",
+        sinEmpleador: true,
+        consentimientoDatos: true,
+        foto: photo,
+      },
+    }, true);
+  const ok = run(" +593 (99) 123-4567 ");
+  if (!ok.ok) throw new Error("Expected a valid celular");
+  assertEquals(ok.values.inspectorProfile?.celular, "+593991234567");
+  for (
+    const bad of [
+      "",
+      "987654321",
+      "+51 98765",
+      "+1234567890123456",
+      "+0 51987654321",
+      "+51 98765432a",
+    ]
+  ) {
+    const result = run(bad);
+    if (result.ok) throw new Error(`Expected ${bad} to fail`);
+    assertEquals(Object.keys(result.errors), ["celular"]);
+    assertEquals(
+      result.errors.celular,
+      "Ingresa tu celular con código de país, por ejemplo +51 987 654 321.",
+    );
+  }
 });
 
 Deno.test("every registration error maps to a message next to its field or in the status", () => {

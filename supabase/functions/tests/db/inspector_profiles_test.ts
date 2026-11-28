@@ -127,6 +127,7 @@ Deno.test("inspector profile invariants and public access are enforced by Postgr
           nombreCompleto?: string;
           documento?: string;
           pais?: string;
+          celular?: string | null;
           experiencia?: number;
           empleador?: string | null;
           sinEmpleador?: boolean;
@@ -143,14 +144,16 @@ Deno.test("inspector profile invariants and public access are enforced by Postgr
               await tx`
               insert into public.eccia_fichas_inspector
                 (id, masterclass_codigo, nombres, apellidos, nombre_completo,
-                 documento, correo, pais, experiencia_anios, empleador_declarado,
+                 documento, correo, pais, celular, experiencia_anios, empleador_declarado,
                  sin_empleador, consentimiento_datos_en, estado, foto_path)
               values (${id}, 'ultrasonido-nivel-ii', ${nombres}, ${apellidos},
                 ${values.nombreCompleto ?? `${nombres} ${apellidos}`},
                 ${
                 values.documento ?? "AB123456"
               }, ${`probe-${id}@example.invalid`},
-                ${values.pais ?? "Ecuador"}, ${values.experiencia ?? 0},
+                ${values.pais ?? "Ecuador"}, ${
+                values.celular === undefined ? "+51987654321" : values.celular
+              }, ${values.experiencia ?? 0},
                 ${values.empleador ?? null}, ${values.sinEmpleador ?? true},
                 ${
                 values.consentimiento === undefined
@@ -191,6 +194,21 @@ Deno.test("inspector profile invariants and public access are enforced by Postgr
           await check({ pais: "X" }),
           "eccia_fichas_inspector_pais_check",
         );
+        for (
+          const celular of [
+            "987654321",
+            "+0123456789",
+            "+5198765",
+            "+51 987654321",
+          ]
+        ) {
+          assertEquals(
+            await check({ celular }),
+            "eccia_fichas_inspector_celular_check",
+          );
+        }
+        // Existing rows have no celular, so null stays valid at the table level.
+        assertEquals(await check({ celular: null }), "accepted");
         assertEquals(
           await check({ experiencia: 61 }),
           "eccia_fichas_inspector_experiencia_check",
