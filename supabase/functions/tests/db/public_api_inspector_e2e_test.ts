@@ -38,6 +38,7 @@ const multipartRequest = (input: {
       apellidos: "Pérez",
       documento: input.document,
       pais: "Ecuador",
+      celular: "+593 99 123 4567",
       experiencia_anios: "0",
       empleador_declarado: "",
       sin_empleador: "true",
@@ -182,8 +183,9 @@ Deno.test("public-api creates and compensates inspector registrations against lo
       nombre_completo: string;
       estado: string;
       foto_path: string;
+      celular: string | null;
     }[]>`
-      select id, inscripcion_id, nombres, apellidos, nombre_completo, estado, foto_path
+      select id, inscripcion_id, nombres, apellidos, nombre_completo, estado, foto_path, celular
       from public.eccia_fichas_inspector where inscripcion_id = ${successBody.id}
     `;
     assertEquals(typeof profile.id, "string");
@@ -198,6 +200,7 @@ Deno.test("public-api creates and compensates inspector registrations against lo
       nombre_completo: "ANA MARÍA PÉREZ",
       estado: "completa",
       foto_path: `${STORAGE_ROOT}/${relativePath}`,
+      celular: "+593991234567",
     });
     const [registration] = await sql<{
       id: string;
