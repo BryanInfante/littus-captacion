@@ -41,6 +41,7 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
  * @property {string} apellidos
  * @property {string} documento
  * @property {string} pais
+ * @property {string} celular
  * @property {number} experienciaAnios
  * @property {string} empleadorDeclarado
  * @property {boolean} sinEmpleador
@@ -286,6 +287,7 @@ export const createApiClient = (fetchFn) => ({
       form.set("apellidos", inspectorProfile.apellidos);
       form.set("documento", inspectorProfile.documento);
       form.set("pais", inspectorProfile.pais);
+      form.set("celular", inspectorProfile.celular);
       form.set("experiencia_anios", String(inspectorProfile.experienciaAnios));
       form.set("empleador_declarado", inspectorProfile.empleadorDeclarado);
       form.set("sin_empleador", String(inspectorProfile.sinEmpleador));

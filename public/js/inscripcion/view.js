@@ -18,7 +18,7 @@
  * @property {HTMLInputElement} email
  * @property {{ nombres: HTMLInputElement, apellidos: HTMLInputElement,
  *   documento: HTMLInputElement, pais: HTMLInputElement,
- *   experienciaAnios: HTMLInputElement, empleadorDeclarado: HTMLInputElement,
+ *   celular: HTMLInputElement, experienciaAnios: HTMLInputElement, empleadorDeclarado: HTMLInputElement,
  *   sinEmpleador: HTMLInputElement, consentimientoDatos: HTMLInputElement,
  *   foto: HTMLInputElement } | null} inspectorFields
  * @property {HTMLInputElement} consent
@@ -444,6 +444,17 @@ export const renderOpenEvent = (
         maxlength: "60",
       },
     });
+    const mobile = textField(document, {
+      id: "celular",
+      label: "Celular (con código de país)",
+      help: "Con código de país, por ejemplo +51 987 654 321.",
+      attributes: {
+        type: "tel",
+        autocomplete: "tel",
+        inputmode: "tel",
+        maxlength: "30",
+      },
+    });
     const experience = textField(document, {
       id: "experiencia-anios",
       label: "Años de experiencia",
@@ -548,6 +559,7 @@ export const renderOpenEvent = (
       apellidos: surnames.input,
       documento: documentNumber.input,
       pais: country.input,
+      celular: mobile.input,
       experienciaAnios: experience.input,
       empleadorDeclarado: employer.input,
       sinEmpleador: noEmployer,
@@ -561,6 +573,7 @@ export const renderOpenEvent = (
     ficha.push(
       documentNumber.wrapper,
       country.wrapper,
+      mobile.wrapper,
       experience.wrapper,
       fullWidth(employer.wrapper),
       noEmployerLabel,
@@ -658,6 +671,7 @@ export const readRegistrationForm = (refs) => ({
       apellidos: refs.inspectorFields.apellidos.value,
       documento: refs.inspectorFields.documento.value,
       pais: refs.inspectorFields.pais.value,
+      celular: refs.inspectorFields.celular.value,
       experienciaAnios: refs.inspectorFields.experienciaAnios.value,
       empleadorDeclarado: refs.inspectorFields.empleadorDeclarado.value,
       sinEmpleador: refs.inspectorFields.sinEmpleador.checked === true,
@@ -706,6 +720,11 @@ const fieldsOf = (refs) => {
         required(document, "documento-error"),
       ],
       ["pais", refs.inspectorFields.pais, required(document, "pais-error")],
+      [
+        "celular",
+        refs.inspectorFields.celular,
+        required(document, "celular-error"),
+      ],
       [
         "experienciaAnios",
         refs.inspectorFields.experienciaAnios,

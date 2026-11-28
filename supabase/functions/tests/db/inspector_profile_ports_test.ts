@@ -38,6 +38,7 @@ Deno.test("Supabase inspector profile claim is atomic, retries the reserved path
       nombreCompleto: "ANA PEREZ",
       documento: reservationDocument,
       pais: "Ecuador",
+      celular: "+51987654321",
       experienciaAnios: 0,
       empleadorDeclarado: null,
       sinEmpleador: true,

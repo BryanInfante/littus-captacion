@@ -109,6 +109,7 @@ export const createSupabaseInspectorProfiles = (config: {
         documento: input.documento,
         correo: input.email,
         pais: input.pais,
+        celular: input.celular,
         experiencia_anios: input.experienciaAnios,
         empleador_declarado: input.empleadorDeclarado,
         sin_empleador: input.sinEmpleador,

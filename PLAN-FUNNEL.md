@@ -490,12 +490,13 @@ simple) y UT2 (inscripción con ficha y foto).
   `schemas/alta_inspector.schema.json`): `nombres` y `apellidos` separados (el
   PDF imprime `APELLIDOS NOMBRES`; juntos, en mayúsculas, forman
   `nombre_completo` de 5 a 60), `documento` (`^[0-9A-Z-]{6,20}$`, recortado, en
-  mayúsculas y sin espacios), `pais`, `correo` (el de la inscripción),
-  `experiencia_anios` (entero de 0 a 60), empleador declarado en texto o "sin
-  empleador" (el operador lo traduce al slug de certgen), foto JPEG/PNG de hasta
-  5 MB validada por firma de bytes (certgen no la recibe; queda en Nextcloud
-  privado para el operador) y consentimiento de tratamiento de datos obligatorio
-  con su fecha.
+  mayúsculas y sin espacios), `pais`, `correo` (el de la inscripción), `celular`
+  (obligatorio en fichas nuevas; E.164 normalizado, `^\+[1-9][0-9]{7,14}$`; nulo
+  solo en fichas anteriores), `experiencia_anios` (entero de 0 a 60), empleador
+  declarado en texto o "sin empleador" (el operador lo traduce al slug de
+  certgen), foto JPEG/PNG de hasta 5 MB validada por firma de bytes (certgen no
+  la recibe; queda en Nextcloud privado para el operador) y consentimiento de
+  tratamiento de datos obligatorio con su fecha.
   - El evento declara `requiere_ficha_inspector` (boolean, default `false`,
     expuesto en `eccia_eventos_publicos`); `ultrasonido-nivel-ii` lo tiene en
     `true`. Una sola página y una sola ruta: JSON sin ficha, `multipart` con

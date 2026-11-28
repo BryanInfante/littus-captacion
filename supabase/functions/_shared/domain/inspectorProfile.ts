@@ -8,6 +8,8 @@ export type InspectorProfile = {
   readonly nombreCompleto: string;
   readonly documento: string;
   readonly pais: string;
+  // E.164: "+" followed by 8 to 15 digits, the first one 1-9.
+  readonly celular: string;
   readonly experienciaAnios: number;
   readonly empleadorDeclarado: string | null;
   readonly sinEmpleador: boolean;
@@ -25,6 +27,15 @@ const text = (input: unknown, min: number, max: number): string => {
   const value = input.trim().replace(/\s+/gu, " ");
   const length = [...value].length;
   if (length < min || length > max) throw new DomainError("INVALID_INPUT");
+  return value;
+};
+
+const CELULAR_FORMAT = /^\+[1-9][0-9]{7,14}$/;
+
+const celularOf = (input: unknown): string => {
+  if (typeof input !== "string") throw new DomainError("INVALID_INPUT");
+  const value = input.replace(/[\s\-()]/gu, "");
+  if (!CELULAR_FORMAT.test(value)) throw new DomainError("INVALID_INPUT");
   return value;
 };
 
@@ -47,6 +58,7 @@ export const parseInspectorProfile = (
     throw new DomainError("INVALID_INPUT");
   }
   const pais = text(fields.pais, 2, 60);
+  const celular = celularOf(fields.celular);
   const experienciaRaw = typeof fields.experiencia_anios === "string"
     ? fields.experiencia_anios.trim()
     : fields.experiencia_anios;
@@ -85,6 +97,7 @@ export const parseInspectorProfile = (
     nombreCompleto,
     documento,
     pais,
+    celular,
     experienciaAnios,
     empleadorDeclarado,
     sinEmpleador,

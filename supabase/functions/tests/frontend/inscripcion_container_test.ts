@@ -184,6 +184,7 @@ Deno.test("inspector submission validates the ficha and registers with its photo
   input(page, "apellidos").value = " Pérez ";
   input(page, "documento").value = " abc12345 ";
   input(page, "pais").value = " Ecuador ";
+  input(page, "celular").value = " +51 987-654-321 ";
   input(page, "experiencia-anios").value = "8";
   input(page, "empleador-declarado").value = " Empresa ";
   input(page, "consentimiento-datos").checked = true;
@@ -205,6 +206,7 @@ Deno.test("inspector submission validates the ficha and registers with its photo
       apellidos: "Pérez",
       documento: "ABC12345",
       pais: "Ecuador",
+      celular: "+51987654321",
       experienciaAnios: 8,
       empleadorDeclarado: "Empresa",
       sinEmpleador: false,

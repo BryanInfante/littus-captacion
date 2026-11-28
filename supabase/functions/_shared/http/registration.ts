@@ -92,6 +92,7 @@ export const parseRegistrationRequest = async (
         "apellidos",
         "documento",
         "pais",
+        "celular",
         "experiencia_anios",
         "empleador_declarado",
         "sin_empleador",

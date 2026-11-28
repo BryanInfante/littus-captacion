@@ -91,6 +91,7 @@ const inspectorForm = () => {
       apellidos: "Pérez",
       documento: " ab 12-3456 ",
       pais: "Ecuador",
+      celular: "+51 987 654 321",
       experiencia_anios: "0",
       empleador_declarado: "",
       sin_empleador: "true",
@@ -179,6 +180,29 @@ Deno.test("public-api rejects missing or unrequested inspector ficha after event
   );
   assertEquals(extra.status, 400);
   assertEquals(await extra.json(), { error: "INSPECTOR_PROFILE_UNEXPECTED" });
+});
+
+Deno.test("public-api rejects a ficha without a valid celular and stores the normalized one", async () => {
+  for (const celular of [null, "", "987654321", "+0 51987654321"]) {
+    const storage = new MemoryFileStorage();
+    const { handler, stored } = setup({
+      requiresInspectorProfile: true,
+      fileStorage: storage,
+    });
+    const form = inspectorForm();
+    if (celular === null) form.delete("celular");
+    else form.set("celular", celular);
+    const response = await handler(
+      new Request(ROUTE, {
+        method: "POST",
+        headers: { origin: ORIGIN },
+        body: form,
+      }),
+    );
+    assertEquals(response.status, 400);
+    assertEquals(storage.files.size, 0);
+    assertEquals(stored.length, 0);
+  }
 });
 
 Deno.test("public-api challenges and checks event status before validating ficha fields", async () => {
