@@ -182,7 +182,35 @@ Deno.test("public-api rejects missing or unrequested inspector ficha after event
   assertEquals(await extra.json(), { error: "INSPECTOR_PROFILE_UNEXPECTED" });
 });
 
-Deno.test("public-api rejects a ficha without a valid celular and stores the normalized one", async () => {
+Deno.test("public-api stores the inspector celular normalized", async () => {
+  const memory = new MemoryInspectorProfiles(
+    memoryPorts([openEvent({ requiresInspectorProfile: true })]).events,
+  );
+  const claimed: string[] = [];
+  const inspectorProfiles: InspectorProfiles = {
+    claim: (input, staleBefore, now) => {
+      claimed.push(input.celular);
+      return memory.claim(input, staleBefore, now);
+    },
+    markComplete: (id, now) => memory.markComplete(id, now),
+    delete: (id) => memory.delete(id),
+  };
+  const { handler } = setup({
+    requiresInspectorProfile: true,
+    inspectorProfiles,
+  });
+  const response = await handler(
+    new Request(ROUTE, {
+      method: "POST",
+      headers: { origin: ORIGIN },
+      body: inspectorForm(),
+    }),
+  );
+  assertEquals(response.status, 201);
+  assertEquals(claimed, ["+51987654321"]);
+});
+
+Deno.test("public-api rejects a ficha without a valid celular", async () => {
   for (const celular of [null, "", "987654321", "+0 51987654321"]) {
     const storage = new MemoryFileStorage();
     const { handler, stored } = setup({
