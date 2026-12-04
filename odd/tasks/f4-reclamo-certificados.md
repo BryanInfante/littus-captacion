@@ -86,11 +86,11 @@ Plan maestro: F4 de `PLAN-FUNNEL.md` (FN-04-01, FN-04-02 y parte de FN-05-01).
 
 ## Tareas
 
-| ID | Specs       | Ruta                                      | Estado            | Commit |
-| -- | ----------- | ----------------------------------------- | ----------------- | ------ |
-| T1 | S2-S9, S11  | delegada (escritor backend, en paralelo)  | en curso          |        |
-| T2 | S1, S2, S10 | delegada (escritor frontend, en paralelo) | hecho, sin commit |        |
-| T3 | S1-S11      | en línea: costura, `deno.json`, docs      | pendiente         |        |
+| ID | Specs       | Ruta                                      | Estado | Commit    |
+| -- | ----------- | ----------------------------------------- | ------ | --------- |
+| T1 | S2-S9, S11  | delegada (escritor backend, en paralelo)  | hecho  | `6dea33d` |
+| T2 | S1, S2, S10 | delegada (escritor frontend, en paralelo) | hecho  | `96575f1` |
+| T3 | S1-S11      | en línea: costura, `deno.json`, docs      | hecho  | `af88285` |
 
 Disparador de la delegación: dos unidades independientes, con superficies
 disjuntas y unidas solo por el contrato S2, de varios cientos de líneas cada
@@ -136,3 +136,25 @@ decisión pendiente del usuario), FN-04-05 (certificado de curso) y FN-04-06.
   `regalos.html` en `emails/eccia-ut1-lanzamiento.html` (correo ya enviado; se
   deja), y la cobertura que daba la suite borrada sobre
   `public/descargas/*.pdf`.
+- L7 (2026-12-04): costura. `deno task check` 371 pruebas y `deno task test:db`
+  24 en verde sobre el árbol unido; `6dea33d` pasa `check` solo en un worktree
+  aislado; suites `landing` y `certificate-generation` OK con la decodificación
+  UTF-8 del README.
+- L8 (2026-12-04): verificador independiente (ítems de riesgo 2 y 3): S1-S11
+  PASS, sin bloqueantes. Diferencial contra `afb68f5`: 32 respuestas de
+  `public-api` idénticas y HMAC de límites sin alcance idénticos byte a byte.
+  Sin ejercitar: Nextcloud, Resend y Turnstile reales, render con la plantilla
+  de producción y la página en un navegador. Hallazgos no bloqueantes para
+  decisión de producto: el 403 `NOT_REGISTERED` revela si un correo está
+  inscrito (lo exige S3; acotado por los límites) y cualquiera que conozca el
+  correo de una inscrita puede reclamar a su nombre (el PDF llega al correo de
+  la inscrita).
+- L9 (2026-12-04): revisión nativa del commit de documentación aprobada y
+  acusada (`review-a173c09792a5fe30`). Disposición de sus avisos: R2-001
+  corregido (FN-07-02 depende de FN-04-04); R2-002 corregido (dominio pendiente
+  de decisión); R3-001 sin brecha real: la suite borrada verificaba enlaces de
+  `regalos.html` a `public/descargas/*.pdf` y la migración ya aplicada de
+  certificados; esos enlaces salieron con la página y la tabla está cubierta por
+  `tests/db/`; R3-002: T1 está en `6dea33d`, por lo que ningún código lee ya
+  esas dos variables (verificado por el verificador y la búsqueda del
+  repositorio).

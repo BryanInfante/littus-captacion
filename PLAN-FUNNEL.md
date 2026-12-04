@@ -622,8 +622,11 @@ rediseñar ni publicar. Se hace después de F4.
 - Acción del operador "duplicar edición": copia la fila de una edición anterior
   con un slug nuevo; el operador solo ajusta fechas y textos.
 - Las rutas limpias por paso (`/inscripcion/`, `/certificados/`,
-  `/verificacion/`) se coordinan con DOM-02 de `PLAN-DOMINIO-ECCIA.md`; el
-  dominio sigue siendo `eccia.littusgroup.com`.
+  `/verificacion/`) se coordinan con DOM-02 de `PLAN-DOMINIO-ECCIA.md`.
+- Nombre del dominio: **pendiente de decisión del usuario** antes de DOM-04. El
+  plan vigente dice `eccia.littusgroup.com` (decisión del 2026-10-18); el
+  2026-12-04 el usuario propuso `inscripcion.littusgroup.com` y confirmó que el
+  sitio es solo de ECCIA, pero no eligió entre los dos.
 
 ### Orden vigente (decisión del usuario, 2026-10-24)
 
@@ -698,7 +701,7 @@ cerrar.
 | FN-06-02  | `PUBLIC_SITE_URL` en el legado restante; mover firmas y plantilla (NC-02).                                                                                                                                                                                                                                                                                                                                                         | pendiente                                                                                              | FN-06-01, FN-04-01        |             |
 | FN-06-03  | Corte de dominio y redirector de QR (DOM-04 a DOM-06 revisados).                                                                                                                                                                                                                                                                                                                                                                   | pendiente                                                                                              | FN-06-02, FN-05-01        |             |
 | FN-07-01  | Catálogo de eventos activos en la landing y página genérica `/evento/?evento=<slug>`; contenido del detalle como datos del evento.                                                                                                                                                                                                                                                                                                 | pendiente                                                                                              | FN-04-01                  |             |
-| FN-07-02  | Acción del operador "duplicar edición" con slug nuevo.                                                                                                                                                                                                                                                                                                                                                                             | pendiente                                                                                              | FN-07-01                  |             |
+| FN-07-02  | Acción del operador "duplicar edición" con slug nuevo.                                                                                                                                                                                                                                                                                                                                                                             | pendiente                                                                                              | FN-07-01, FN-04-04        |             |
 | FN-07-03  | Retirar el contenido fijo del Scan A de `public/index.html` y `public/app.js`.                                                                                                                                                                                                                                                                                                                                                     | pendiente                                                                                              | FN-07-01                  |             |
 
 ### Reemplazo de las aserciones PowerShell
