@@ -572,8 +572,11 @@ Absorbe `PLAN-CERTIFICADOS-MULTICURSO.md`.
 - URL congeladas (D-10): `download-certificate` sigue desplegada con ese nombre
   como adaptador delgado; `validate-certificate` sigue leyendo solo la base y
   aceptando `external`.
-- Generación de plantillas: una de las tres salidas del subplan, a decidir al
-  empezar F4.
+- Generación de plantillas: **decidida el 2026-12-04** (usuario): la plantilla
+  de cada evento se genera desde los datos de su fila (título, descripción,
+  duración, fecha y firmantes) mediante una acción del operador (salida 1 del
+  subplan). Motivo: los cursos y webinars se repiten cada año y diseñar la
+  plantilla a mano en cada edición no escala.
 - Certificado de curso, activado por el evento; su primer consumidor es la
   acción del operador que emite al cierre de un curso.
 - `public/certificado.html` y `public/certificado_variante_blanca.html` salen de
@@ -600,6 +603,27 @@ Absorbe `PLAN-CERTIFICADOS-MULTICURSO.md`.
   legado que quede (logos de correo, URL de validación).
 - Mover firmas y plantilla debajo de `NEXTCLOUD_ROOT_DIR` (NC-02), corte de
   dominio y redirector de QR (DOM-04 a DOM-06 del subplan).
+
+### F7. Catálogo de eventos y ediciones
+
+Decisión del usuario (2026-12-04): el sitio es solo de ECCIA y los cursos y
+webinars se repiten cada año, así que una edición nueva no puede requerir
+rediseñar ni publicar. Se hace después de F4.
+
+- Cada edición es una fila propia de `eccia_eventos` (por ejemplo
+  `ultrasonido-nivel-ii-2027`). Inscripciones y certificados son únicos por
+  (correo, evento): reutilizar la fila de otro año impediría reinscribirse y
+  mezclaría certificados.
+- La landing (`public/index.html`, hoy fija al Scan A) pasa a ser un catálogo de
+  los eventos activos leído de `eccia_eventos_publicos`, y se agrega una página
+  genérica de detalle `/evento/?evento=<slug>`. El contenido del detalle
+  (temario, instructor, descripción, imágenes) son datos del evento; sin
+  parámetro, `/evento/` lleva al catálogo.
+- Acción del operador "duplicar edición": copia la fila de una edición anterior
+  con un slug nuevo; el operador solo ajusta fechas y textos.
+- Las rutas limpias por paso (`/inscripcion/`, `/certificados/`,
+  `/verificacion/`) se coordinan con DOM-02 de `PLAN-DOMINIO-ECCIA.md`; el
+  dominio sigue siendo `eccia.littusgroup.com`.
 
 ### Orden vigente (decisión del usuario, 2026-10-24)
 
@@ -673,6 +697,9 @@ cerrar.
 | FN-06-01  | Revisar `PLAN-DOMINIO-ECCIA.md` contra `CLAUDE.md`.                                                                                                                                                                                                                                                                                                                                                                                | pendiente                                                                                              | —                         |             |
 | FN-06-02  | `PUBLIC_SITE_URL` en el legado restante; mover firmas y plantilla (NC-02).                                                                                                                                                                                                                                                                                                                                                         | pendiente                                                                                              | FN-06-01, FN-04-01        |             |
 | FN-06-03  | Corte de dominio y redirector de QR (DOM-04 a DOM-06 revisados).                                                                                                                                                                                                                                                                                                                                                                   | pendiente                                                                                              | FN-06-02, FN-05-01        |             |
+| FN-07-01  | Catálogo de eventos activos en la landing y página genérica `/evento/?evento=<slug>`; contenido del detalle como datos del evento.                                                                                                                                                                                                                                                                                                 | pendiente                                                                                              | FN-04-01                  |             |
+| FN-07-02  | Acción del operador "duplicar edición" con slug nuevo.                                                                                                                                                                                                                                                                                                                                                                             | pendiente                                                                                              | FN-07-01                  |             |
+| FN-07-03  | Retirar el contenido fijo del Scan A de `public/index.html` y `public/app.js`.                                                                                                                                                                                                                                                                                                                                                     | pendiente                                                                                              | FN-07-01                  |             |
 
 ### Reemplazo de las aserciones PowerShell
 

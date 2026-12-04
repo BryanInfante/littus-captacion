@@ -53,7 +53,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree
 
-# Mirrors issue-certificate/index.ts:772. The filename IS the certificate code,
+# Mirrors the upload path of the legacy issue-certificate function (removed in
+# F4, see git history). The filename IS the certificate code,
 # which is the only reason this recovery is possible at all.
 REMOTE_DIR = "masterclass-ultrasonido-nivel-i/2026"
 CODE_PATTERN = re.compile(r"^ECCIA-UT1-[0-9A-F]{8}$")
@@ -61,7 +62,8 @@ CODE_IN_PDF_PATTERN = re.compile(r"C[oó]digo:\s*(ECCIA-UT1-[0-9A-F]{8})", re.IG
 
 MASTERCLASS_CODE = "ultrasonido-industrial-scan-a"
 
-# Derived from buildLayout() + stampCertificate() in issue-certificate/index.ts.
+# Derived from buildLayout() + stampCertificate(), now in
+# supabase/functions/_shared/adapters/pdf/.
 # stampCertificate draws exactly three things onto the prebuilt template: the
 # name, the QR image, and the code caption. The name sits on a fixed baseline,
 # so we can select it by coordinate instead of guessing with a regex.

@@ -86,11 +86,11 @@ Plan maestro: F4 de `PLAN-FUNNEL.md` (FN-04-01, FN-04-02 y parte de FN-05-01).
 
 ## Tareas
 
-| ID | Specs       | Ruta                                      | Estado    | Commit |
-| -- | ----------- | ----------------------------------------- | --------- | ------ |
-| T1 | S2-S9, S11  | delegada (escritor backend, en paralelo)  | pendiente |        |
-| T2 | S1, S2, S10 | delegada (escritor frontend, en paralelo) | pendiente |        |
-| T3 | S1-S11      | en línea: costura, `deno.json`, docs      | pendiente |        |
+| ID | Specs       | Ruta                                      | Estado            | Commit |
+| -- | ----------- | ----------------------------------------- | ----------------- | ------ |
+| T1 | S2-S9, S11  | delegada (escritor backend, en paralelo)  | en curso          |        |
+| T2 | S1, S2, S10 | delegada (escritor frontend, en paralelo) | hecho, sin commit |        |
+| T3 | S1-S11      | en línea: costura, `deno.json`, docs      | pendiente         |        |
 
 Disparador de la delegación: dos unidades independientes, con superficies
 disjuntas y unidas solo por el contrato S2, de varios cientos de líneas cada
@@ -112,3 +112,27 @@ decisión pendiente del usuario), FN-04-05 (certificado de curso) y FN-04-06.
   evento ya haya ocurrido para reclamar (el comportamiento actual tampoco lo
   hace); la plantilla de cada evento debe existir en la ruta de S6 antes de
   desplegar (NC-02, aprobación del usuario).
+- L5 (2026-12-04, usuario): "En realidad te lo comenté alguna vez... sería
+  preferible tener un dominio general tipo: inscripcion.littusgroup.com que
+  sería una landing con información y eventos y las demás podrían ser derivadas
+  tipo: inscripcion.littusgroup.com/evento, inscripcion.littusgroup.com/regalos,
+  inscripcion.littusgroup.com/curso, inscripcion.littusgroup.com/verificacion o
+  es muy complicado? o tal vez no lo estoy pensando bien"; luego "solo eccia,
+  pero la cuestión es que los cursos y webinars se van a repetir cada año,
+  rediseñar y publicar cada vez no parece tan escalable"; luego "entiendo,
+  entonces no es necesario inscripcion.littusgroup.com/ut-2 sino un enlace
+  genérico inscripcion.littusgroup.com/evento, literalmente evento"; y "ok,
+  confío en tu" como aprobación de agregar F7 (catálogo,
+  `/evento/?evento=<slug>`, duplicar edición) y de generar las plantillas desde
+  los datos del evento (FN-04-04). Registrado en `PLAN-FUNNEL.md`. No cambia el
+  alcance de esta feature.
+- L6 (2026-12-04): T2 entregada por el escritor: 97 pruebas de frontend en
+  verde. El padre consolidó los helpers DOM duplicados en
+  `public/js/core/dom.js` y reutilizó `waitMessage` (regla "extender, no
+  copiar"); `deno check
+  public/js/` limpio. Pendiente de costura:
+  `public_settings_test.ts` (entrada vieja de `public/certificados.js`),
+  documentación de las suites PowerShell eliminadas, enlace muerto a
+  `regalos.html` en `emails/eccia-ut1-lanzamiento.html` (correo ya enviado; se
+  deja), y la cobertura que daba la suite borrada sobre
+  `public/descargas/*.pdf`.

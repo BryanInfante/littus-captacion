@@ -299,7 +299,6 @@ are frozen contracts: keep them working through the migration.
 
   ```powershell
   .\tests\landing.tests.ps1
-  .\tests\certificate-claim.tests.ps1
   .\tests\certificate-generation.tests.ps1
   ```
 
@@ -353,18 +352,19 @@ are frozen contracts: keep them working through the migration.
 ## Edge Function secrets
 
 `RESEND_API_KEY`, `NEXTCLOUD_WEBDAV_URL` (the user's WebDAV root),
-`NEXTCLOUD_USERNAME`, `NEXTCLOUD_APP_PASSWORD`, `NEXTCLOUD_FICHAS_FOTOS_DIR` (to
-be replaced by `NEXTCLOUD_ROOT_DIR`), and the public site URL (today
-`CERTIFICATE_PUBLIC_BASE_URL`, to be replaced by `PUBLIC_SITE_URL`). See
-`PLAN-DOMINIO-ECCIA.md`.
+`NEXTCLOUD_USERNAME`, `NEXTCLOUD_APP_PASSWORD`, `NEXTCLOUD_ROOT_DIR` (every
+Nextcloud path derives from it), and `PUBLIC_SITE_URL` (every public site URL
+derives from it). No code reads `NEXTCLOUD_FICHAS_FOTOS_DIR` or
+`CERTIFICATE_PUBLIC_BASE_URL` anymore; remove them from the project secrets
+after the `certificates` group is deployed. See `PLAN-DOMINIO-ECCIA.md`.
 
 ## Certificate gotchas
 
 - `public/certificado.html` and `public/certificado_variante_blanca.html` are
   design references for the PDF layout, not live pages (they are still published
   because they sit in `public/`; move them out). The PDF geometry in
-  `issue-certificate` (`buildLayout()`, `htmlMm()`) mirrors them in millimeters.
-  Change the mockup and the layout together.
+  `_shared/adapters/pdf/layout.ts` (`buildLayout()`, `htmlMm()`) mirrors them in
+  millimeters. Change the mockup and the layout together.
 - Font URLs are pinned to static per-weight files on `fonts.gstatic.com`, not
   variable fonts: `@pdf-lib/fontkit` silently drops most glyphs when subsetting
   Inter's variable font. Do not "modernize" them.
@@ -397,8 +397,7 @@ Security (fix first):
 - Webhooks are unauthenticated: `pg_net` sends only `Content-Type`, every
   function has `verify_jwt = false`, and handlers check only the payload shape.
   Failed deliveries are lost silently.
-- `issue-certificate/index.ts:821` logs a whole error object;
-  `submit-ficha-inspector` logs a photo path that embeds the document number.
+- `submit-ficha-inspector` logs a photo path that embeds the document number.
 
 Architecture and correctness:
 
@@ -407,10 +406,6 @@ Architecture and correctness:
   another function's template by relative path.
 - No `deno.json` anywhere; third-party imports are inline and partly unpinned
   (`npm:pdf-lib`, `npm:qrcode`).
-- `issue-certificate` (830 lines) mixes HTTP, rules, rendering, storage, and
-  email, and hardcodes UT1 values (see `PLAN-CERTIFICADOS-MULTICURSO.md`). It
-  looks up the registration by email alone with `maybeSingle()`, so a person
-  registered to two events gets a 403.
 - `eccia_taller_inscripciones.taller_codigo` is free text with no foreign key;
   its default and the public insert policy are hardwired to `'domina-scan-a'`,
   which does not exist in `eccia_eventos`.
@@ -418,8 +413,8 @@ Architecture and correctness:
   near-identical copies with per-event triggers.
 - `submit-ficha-inspector` hardcodes its CORS origin and reads only
   `SUPABASE_SERVICE_ROLE_KEY`.
-- `public/inscripcion-ut2.*`, `public/regalos.html`, and `public/app.js`
-  hardcode event content and use classic scripts.
+- `public/inscripcion-ut2.*` and `public/app.js` hardcode event content and use
+  classic scripts.
 - Only 3 of 9 functions are deployed by the workflow; there is no CI check
   before deploying.
 - Tests are static string assertions (some pin exact source text, for example
