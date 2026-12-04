@@ -1,4 +1,4 @@
-# Las seis Edge Functions de ECCIA van con verify_jwt = false. Ninguna recibe
+# Las Edge Functions de ECCIA van con verify_jwt = false. Ninguna recibe
 # un JWT de Supabase, y cada una hace su propia validación server-side.
 #
 # Declararlas TODAS acá no es cosmético: `supabase functions deploy` aplica
@@ -8,11 +8,8 @@
 # correos dejarían de salir EN SILENCIO: pg_net es asíncrono y descarta la
 # respuesta, de modo que la inscripción se guardaría igual y nadie se enteraría.
 
-# Llamadas anónimamente desde las páginas públicas (public/regalos.html y
-# public/validar-certificado.html) y desde los enlaces de los correos.
-
-[functions.issue-certificate]
-verify_jwt = false
+# Llamadas anónimamente desde las páginas públicas (public/validar-certificado.html
+# y public/reclamar-certificado.html) y desde los enlaces de los correos.
 
 [functions.validate-certificate]
 verify_jwt = false
@@ -51,4 +48,10 @@ verify_jwt = false
 # Endpoint público: la publishable key no es un JWT. Lo protegen Turnstile y
 # los límites por correo e IP (FN-02-05b).
 [functions.public-api]
+verify_jwt = false
+
+# Grupo certificates: reclamo público de certificados (POST /certificates/claims).
+# Sin JWT, igual que public-api: lo protegen Turnstile y los límites por correo e
+# IP con alcance propio, y solo emite a quien está inscrita en el evento.
+[functions.certificates]
 verify_jwt = false

@@ -63,11 +63,10 @@ const assertRatchet = (rule: Rule, legacyPaths: readonly string[]): void => {
   );
 };
 
-// The seven legacy functions predate deps.ts, the adapters, config.ts and
+// The five legacy functions predate deps.ts, the adapters, config.ts and
 // log.ts. Do not add entries; remove each one when its file migrates (F2-F5).
 const LEGACY_FUNCTIONS = [
   "download-certificate/index.ts",
-  "issue-certificate/index.ts",
   "send-course-access/index.ts",
   "send-workshop-reminder/index.ts",
   "sync-resend-contact/index.ts",
@@ -75,8 +74,7 @@ const LEGACY_FUNCTIONS = [
 ] as const;
 
 // Inline `jsr:@supabase/functions-js/edge-runtime.d.ts` and
-// `npm:@supabase/supabase-js@2` in all seven; issue-certificate also imports
-// unpinned `npm:pdf-lib`, `npm:@pdf-lib/fontkit` and `npm:qrcode`.
+// `npm:@supabase/supabase-js@2` in all five.
 const LEGACY_THIRD_PARTY: readonly string[] = LEGACY_FUNCTIONS;
 
 // Each one imports supabase-js and calls `createClient` itself.
@@ -85,11 +83,8 @@ const LEGACY_SUPABASE_CLIENT: readonly string[] = LEGACY_FUNCTIONS;
 // Each one reads its secrets and settings with `Deno.env.get`.
 const LEGACY_ENV: readonly string[] = LEGACY_FUNCTIONS;
 
-// `console.error`/`console.log`; issue-certificate:821 logs a whole error
-// object (known debt in CLAUDE.md).
-const LEGACY_CONSOLE: readonly string[] = [
-  "issue-certificate/index.ts",
-];
+// No legacy function logs through `console` any more.
+const LEGACY_CONSOLE: readonly string[] = [];
 
 Deno.test("third-party specifiers live only in dependency files", () => {
   assertRatchet(thirdPartyOutsideDeps, LEGACY_THIRD_PARTY);
@@ -187,7 +182,6 @@ Deno.test("_shared/domain/ imports nothing outside domain", () => {
 // Legacy functions that still call Resend directly. The list may only shrink:
 // each entry leaves when its file migrates behind the Mailer port (F3-F5).
 const LEGACY_RESEND_HOST: readonly string[] = [
-  "issue-certificate/index.ts",
   "send-course-access/index.ts",
   "send-workshop-reminder/index.ts",
   "sync-resend-contact/index.ts",
