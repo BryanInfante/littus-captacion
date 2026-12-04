@@ -218,3 +218,32 @@ Deno.test("Resend host rule flags other modules and exempts the adapter", () => 
     detail: "Resend API host",
   }]);
 });
+
+Deno.test("lazy loaders in deps.ts are allowed, but the same dynamic import elsewhere is not", () => {
+  const files = scanFiles([
+    {
+      path: "_shared/deps.ts",
+      source:
+        'export const loadPdfLib = () => import("npm:pdf-lib@1.17.1");\nexport const loadQr = () => import("npm:qrcode");',
+    },
+    {
+      path: "certificates/index.ts",
+      source: 'const lib = await import("npm:pdf-lib@1.17.1");',
+    },
+    {
+      path: "_shared/adapters/pdf/renderer.ts",
+      source: "const lib = await import(computedSpecifier);",
+    },
+  ]);
+  assertEquals(ratchet(thirdPartyOutsideDeps, files, []), {
+    unlisted: [
+      "certificates/index.ts:1 npm:pdf-lib@1.17.1",
+      "_shared/adapters/pdf/renderer.ts:1 computed dynamic import",
+    ],
+    stale: [],
+  });
+  assertEquals(ratchet(depsPinExactVersions, files, []), {
+    unlisted: ["_shared/deps.ts:2 npm:qrcode"],
+    stale: [],
+  });
+});
