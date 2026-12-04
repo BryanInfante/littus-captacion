@@ -3,7 +3,6 @@ import type { Registration } from "../domain/registration.ts";
 import {
   EMAIL_REGISTRATION_LIMIT,
   IP_REGISTRATION_LIMIT,
-  type RequestLimitPolicy,
 } from "../domain/requestLimits.ts";
 import type { Events } from "../ports/events.ts";
 import type { HumanChallenge } from "../ports/humanChallenge.ts";
@@ -11,7 +10,8 @@ import type { Registrations } from "../ports/registrations.ts";
 import type { InspectorProfiles } from "../ports/inspectorProfiles.ts";
 import type { FileStorage } from "../ports/fileStorage.ts";
 import type { Logger } from "../log.ts";
-import type { RequestLimitKey, RequestLimits } from "../ports/requestLimits.ts";
+import type { RequestLimits } from "../ports/requestLimits.ts";
+import { consumeRequestLimit } from "./consumeRequestLimit.ts";
 import {
   registerForEvent,
   type RegisterForEventInput,
@@ -32,17 +32,6 @@ export type PublicRegistrationPorts = {
   readonly logger?: Logger;
 };
 
-const consume = async (
-  limits: RequestLimits,
-  key: RequestLimitKey,
-  policy: RequestLimitPolicy,
-): Promise<void> => {
-  const decision = await limits.consume(key, policy);
-  if (!decision.allowed) {
-    throw new DomainError("RATE_LIMITED", decision.retryAfterSeconds);
-  }
-};
-
 // Abuse protection in front of the registration use case. A failed challenge
 // consumes no limit; attempts that pass it count even if the event turns out
 // closed or the registration duplicated.
@@ -56,12 +45,12 @@ export const registerPublicRegistration = async (
   if (!await ports.humanChallenge.verify(challengeToken, remoteIp)) {
     throw new DomainError("CHALLENGE_FAILED");
   }
-  await consume(
+  await consumeRequestLimit(
     ports.requestLimits,
     { kind: "ip", value: remoteIp },
     IP_REGISTRATION_LIMIT,
   );
-  await consume(
+  await consumeRequestLimit(
     ports.requestLimits,
     { kind: "email", value: registration.email.value },
     EMAIL_REGISTRATION_LIMIT,

@@ -1,5 +1,11 @@
 import type { EventContent } from "../domain/event.ts";
-import { escapeHtml, httpsUrlOrNull } from "./html.ts";
+import {
+  detailRow,
+  escapeHtml,
+  httpsUrlOrNull,
+  primaryButton,
+  secondaryButton,
+} from "./html.ts";
 
 export type RegistrationConfirmationInput = {
   readonly content: EventContent;
@@ -17,25 +23,6 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
   webinar: "Webinar",
   curso: "Curso",
 };
-
-const detailRow = (label: string, value: string, last: boolean) =>
-  `<p style="margin:0${last ? "" : " 0 8px"}"><strong>${label}:</strong> ${
-    escapeHtml(value)
-  }</p>`;
-
-const primaryButton = (url: string, label: string) =>
-  `<tr><td style="padding:0 0 12px">
-                <a href="${
-    escapeHtml(url)
-  }" target="_blank" rel="noopener noreferrer" style="display:block;padding:14px 20px;border-radius:8px;background:#00AEEF;color:#061018;font-weight:700;line-height:1.4;text-align:center;text-decoration:none">${label}</a>
-              </td></tr>`;
-
-const secondaryButton = (url: string, label: string) =>
-  `<tr><td>
-                <a href="${
-    escapeHtml(url)
-  }" target="_blank" rel="noopener noreferrer" style="display:block;padding:13px 20px;border:1px solid #2D333B;border-radius:8px;color:#111318;font-weight:700;line-height:1.4;text-align:center;text-decoration:none">${label}</a>
-              </td></tr>`;
 
 export const renderRegistrationConfirmation = (
   input: RegistrationConfirmationInput,

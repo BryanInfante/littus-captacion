@@ -7,59 +7,15 @@ import {
   parseRegistrationName,
 } from "../domain/registration.ts";
 import { extractClientIp } from "../domain/requestLimits.ts";
+import { isRecord, parseChallengeToken, readBoundedBody } from "./body.ts";
 
 const MAX_REQUEST_BYTES = MAX_INSPECTOR_PHOTO_BYTES + 256 * 1024;
-const MAX_CHALLENGE_TOKEN_LENGTH = 2048;
-
-const isRecord = (input: unknown): input is Record<string, unknown> =>
-  typeof input === "object" && input !== null && !Array.isArray(input);
-
-const parseChallengeToken = (input: unknown): string => {
-  if (typeof input !== "string") throw new DomainError("INVALID_INPUT");
-  const token = input.trim();
-  if (token.length === 0 || token.length > MAX_CHALLENGE_TOKEN_LENGTH) {
-    throw new DomainError("INVALID_INPUT");
-  }
-  return token;
-};
-
 const parseMarketingConsent = (input: unknown, multipart: boolean): boolean => {
   if (input === undefined) return false;
   if (typeof input === "boolean") return input;
   if (multipart && (input === "true" || input === "on")) return true;
   if (multipart && (input === "false" || input === "off")) return false;
   throw new DomainError("INVALID_INPUT");
-};
-
-const readBoundedBody = async (request: Request): Promise<Uint8Array> => {
-  const header = request.headers.get("content-length");
-  if (header !== null) {
-    if (!/^\d+$/.test(header)) throw new DomainError("INVALID_INPUT");
-    if (Number(header) > MAX_REQUEST_BYTES) {
-      throw new DomainError("PAYLOAD_TOO_LARGE");
-    }
-  }
-  if (request.body === null) return new Uint8Array();
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_REQUEST_BYTES) {
-      await reader.cancel();
-      throw new DomainError("PAYLOAD_TOO_LARGE");
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
 };
 
 const field = (form: FormData, name: string): string | null => {
@@ -77,7 +33,7 @@ export const parseRegistrationRequest = async (
   if (mediaType !== "application/json" && mediaType !== "multipart/form-data") {
     throw new DomainError("INVALID_INPUT");
   }
-  const bytes = await readBoundedBody(request);
+  const bytes = await readBoundedBody(request, MAX_REQUEST_BYTES);
   let body: unknown;
   let inspector: RegisterPublicRegistrationInput["inspector"];
   try {
