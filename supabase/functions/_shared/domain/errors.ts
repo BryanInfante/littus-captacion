@@ -11,7 +11,10 @@ export type DomainErrorCode =
   | "PHOTO_UPLOAD_FAILED"
   | "PAYLOAD_TOO_LARGE"
   | "REGISTRATION_NOT_FOUND"
-  | "MAIL_DELIVERY_FAILED";
+  | "MAIL_DELIVERY_FAILED"
+  | "NOT_REGISTERED"
+  | "CERTIFICATE_NOT_OFFERED"
+  | "CERTIFICATE_GENERATION_FAILED";
 
 export class DomainError extends Error {
   // Whole seconds until the exhausted limit resets; only RATE_LIMITED has one.

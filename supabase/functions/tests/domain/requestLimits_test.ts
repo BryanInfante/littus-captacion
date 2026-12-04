@@ -1,7 +1,10 @@
 import { assertEquals } from "../dev_deps.ts";
 import {
+  CERTIFICATE_CLAIM_SCOPE,
+  EMAIL_CERTIFICATE_CLAIM_LIMIT,
   EMAIL_REGISTRATION_LIMIT,
   extractClientIp,
+  IP_CERTIFICATE_CLAIM_LIMIT,
   IP_REGISTRATION_LIMIT,
 } from "../../_shared/domain/requestLimits.ts";
 
@@ -45,4 +48,13 @@ Deno.test("missing or invalid client IP uses one shared unknown bucket", () => {
   ) {
     assertEquals(extractClientIp(header), "unknown", String(header));
   }
+});
+
+Deno.test("certificate claim policy allows five email attempts and twenty IP attempts per hour under its own scope", () => {
+  assertEquals(EMAIL_CERTIFICATE_CLAIM_LIMIT, {
+    limit: 5,
+    windowSeconds: 3600,
+  });
+  assertEquals(IP_CERTIFICATE_CLAIM_LIMIT, { limit: 20, windowSeconds: 3600 });
+  assertEquals(CERTIFICATE_CLAIM_SCOPE, "certificate-claim");
 });

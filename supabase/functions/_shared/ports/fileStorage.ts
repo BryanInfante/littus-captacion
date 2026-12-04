@@ -1,4 +1,4 @@
-export type FileStorageOperation = "directory" | "upload" | "delete";
+export type FileStorageOperation = "directory" | "upload" | "delete" | "read";
 
 /**
  * The file store refused or could not be reached. Carries only the operation
@@ -18,4 +18,11 @@ export class FileStorageUnavailableError extends Error {
 export interface FileStorage {
   upload(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
   delete(path: string): Promise<void>;
+}
+
+// Reads are a separate capability: only the certificate flow needs them, and
+// the callers that only write photos never gain a method they must not use.
+export interface FileReader {
+  // Rejects with FileStorageUnavailableError when the file cannot be read.
+  read(path: string): Promise<Uint8Array>;
 }

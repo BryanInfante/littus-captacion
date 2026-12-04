@@ -33,6 +33,7 @@ export const registrationsStub = (
   create: Registrations["create"],
 ): Registrations => ({
   create,
+  findByEmailAndEvent: unused,
   findForConfirmation: unused,
   saveConfirmation: unused,
   findPendingConfirmations: unused,

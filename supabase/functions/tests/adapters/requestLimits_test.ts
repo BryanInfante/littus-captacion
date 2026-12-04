@@ -37,3 +37,22 @@ Deno.test("memory request limits namespace IP and email keys even for identical 
     false,
   );
 });
+
+Deno.test("memory request limits count a scoped action apart from the unscoped one", async () => {
+  const limits = new MemoryRequestLimits(() => NOW);
+  const policy = { limit: 1, windowSeconds: 3600 };
+  const key = { kind: "email" as const, value: "person@example.invalid" };
+  assertEquals(await limits.consume(key, policy), { allowed: true });
+  assertEquals(
+    await limits.consume({ ...key, scope: "certificate-claim" }, policy),
+    {
+      allowed: true,
+    },
+  );
+  assertEquals((await limits.consume(key, policy)).allowed, false);
+  assertEquals(
+    (await limits.consume({ ...key, scope: "certificate-claim" }, policy))
+      .allowed,
+    false,
+  );
+});

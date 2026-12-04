@@ -112,6 +112,24 @@ for (const adapter of ["memory", "postgres"] as const) {
         },
       );
       await t.step(
+        "a scoped key counts apart from the unscoped key of the same value",
+        async () => {
+          const scoped: RequestLimitKey = {
+            ...email,
+            scope: "certificate-claim",
+          };
+          keys.push(scoped);
+          // The unscoped key is exhausted by the first step.
+          assertEquals((await limits.consume(email, POLICY)).allowed, false);
+          for (let attempt = 0; attempt < POLICY.limit; attempt++) {
+            assertEquals(await limits.consume(scoped, POLICY), {
+              allowed: true,
+            });
+          }
+          assertEquals((await limits.consume(scoped, POLICY)).allowed, false);
+        },
+      );
+      await t.step(
         "concurrent consumers cannot exceed the budget",
         async () => {
           const results = await Promise.all(

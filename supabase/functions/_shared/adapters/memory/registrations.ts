@@ -4,6 +4,7 @@ import {
   isConfirmationRetryDue,
   isConfirmationSent,
 } from "../../domain/confirmation.ts";
+import type { Email } from "../../domain/email.ts";
 import { DomainError } from "../../domain/errors.ts";
 import type {
   Registration,
@@ -43,6 +44,18 @@ export class MemoryRegistrations implements Registrations {
     this.confirmations.set(registration.id, INITIAL_CONFIRMATION);
     this.createdAt.set(registration.id, this.clock());
     return { ...registration };
+  }
+
+  findByEmailAndEvent(
+    email: Email,
+    eventCode: string,
+  ): Promise<Registration | null> {
+    const registration = this.records.get(
+      JSON.stringify([eventCode, email.value]),
+    );
+    return Promise.resolve(
+      registration === undefined ? null : { ...registration },
+    );
   }
 
   async findForConfirmation(

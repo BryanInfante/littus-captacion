@@ -4,6 +4,9 @@ export type Event = {
   readonly registrationOpensAt: Date | null;
   readonly registrationClosesAt: Date | null;
   readonly requiresInspectorProfile?: boolean;
+  // Prefix of the certificate codes this system issues for the event; null
+  // when it issues none (END courses are certified outside this system).
+  readonly certificatePrefix?: string | null;
 };
 
 export const acceptsRegistrations = (event: Event, now: Date): boolean =>
