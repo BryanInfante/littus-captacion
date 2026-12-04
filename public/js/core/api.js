@@ -68,6 +68,37 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
  * } RegistrationResult
  */
 
+/**
+ * @typedef {object} ClaimRequest
+ * @property {string} eventCode
+ * @property {string} name The full name exactly as it must appear on the certificate.
+ * @property {string} email
+ * @property {string} challengeToken
+ */
+
+/** @typedef {"issued" | "already_issued" | "pending" | "issued_email_delayed"} ClaimStatus */
+
+/**
+ * The error codes of the certificates group, plus the two ways a request can
+ * fail outside that contract.
+ *
+ * @typedef {"INVALID_INPUT" | "CHALLENGE_FAILED" | "NOT_REGISTERED"
+ *   | "EVENT_NOT_FOUND" | "CERTIFICATE_NOT_OFFERED" | "RATE_LIMITED"
+ *   | "INTERNAL_ERROR" | "CERTIFICATE_GENERATION_FAILED" | "NETWORK_ERROR"
+ *   | "UNEXPECTED_RESPONSE"
+ * } ClaimError
+ */
+
+/**
+ * `certificateUrl` is null only for an already issued certificate that has no
+ * stored PDF (it still validates).
+ *
+ * @typedef {{ ok: true, status: ClaimStatus, code: string,
+ *     validationUrl: string, certificateUrl: string | null }
+ *   | { ok: false, error: ClaimError, retryAfterSeconds: number | null }
+ * } ClaimResult
+ */
+
 /** @typedef {(input: string, init?: RequestInit) => Promise<Response>} Fetch */
 
 const CATALOG_COLUMNS = [
@@ -98,6 +129,26 @@ const ERROR_STATUS = {
   PAYLOAD_TOO_LARGE: 413,
   PHOTO_UPLOAD_FAILED: 502,
 };
+
+/** @type {Readonly<Record<string, number>>} */
+const CLAIM_ERROR_STATUS = {
+  INVALID_INPUT: 400,
+  CHALLENGE_FAILED: 403,
+  NOT_REGISTERED: 403,
+  EVENT_NOT_FOUND: 404,
+  CERTIFICATE_NOT_OFFERED: 409,
+  RATE_LIMITED: 429,
+  INTERNAL_ERROR: 500,
+  CERTIFICATE_GENERATION_FAILED: 502,
+};
+
+/** @type {readonly ClaimStatus[]} */
+const CLAIM_STATUSES = [
+  "issued",
+  "already_issued",
+  "pending",
+  "issued_email_delayed",
+];
 
 /** The catalog could not be read; the page cannot tell whether the event exists. */
 export class CatalogUnavailableError extends Error {
@@ -195,9 +246,12 @@ const retryAfterSeconds = (response) => {
 
 /**
  * @param {Response} response
- * @returns {Promise<RegistrationError>}
+ * @param {Readonly<Record<string, number>>} statusByCode The codes of one
+ *   endpoint with the status each is sent with.
+ * @returns {Promise<string>} A code of the table, or one of
+ *   RATE_LIMITED, INTERNAL_ERROR and UNEXPECTED_RESPONSE.
  */
-const registrationError = async (response) => {
+const errorCode = async (response, statusByCode) => {
   /** @type {unknown} */
   let body = null;
   try {
@@ -208,12 +262,86 @@ const registrationError = async (response) => {
   const code = isRecord(body) ? body.error : undefined;
   // A code counts only with the status public-api sends it with, so an error
   // page from a gateway cannot pass for a business answer.
-  if (typeof code === "string" && ERROR_STATUS[code] === response.status) {
-    return /** @type {RegistrationError} */ (code);
+  if (typeof code === "string" && statusByCode[code] === response.status) {
+    return code;
   }
   if (response.status === 429) return "RATE_LIMITED";
   if (response.status >= 500) return "INTERNAL_ERROR";
   return "UNEXPECTED_RESPONSE";
+};
+
+/**
+ * @param {Response} response
+ * @returns {Promise<RegistrationError>}
+ */
+const registrationError = async (
+  response,
+) => /** @type {RegistrationError} */ (await errorCode(response, ERROR_STATUS));
+
+/**
+ * @param {Response} response
+ * @returns {Promise<ClaimError>}
+ */
+const claimError = async (
+  response,
+) => /** @type {ClaimError} */ (await errorCode(response, CLAIM_ERROR_STATUS));
+
+/**
+ * Links that reach the page as hrefs must be absolute http(s) URLs.
+ *
+ * @param {unknown} value
+ * @returns {value is string}
+ */
+const isWebUrl = (value) => {
+  if (typeof value !== "string") return false;
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "https:" || protocol === "http:";
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * @param {unknown} body
+ * @returns {ClaimResult}
+ */
+const parseClaimBody = (body) => {
+  if (!isRecord(body)) return UNEXPECTED_CLAIM;
+  const { status, codigo_certificado: code } = body;
+  const validationUrl = body.validation_url;
+  const certificateUrl = body.certificate_url;
+  if (
+    typeof status !== "string" ||
+    !CLAIM_STATUSES.includes(/** @type {ClaimStatus} */ (status)) ||
+    typeof code !== "string" || code.length === 0 ||
+    !isWebUrl(validationUrl)
+  ) {
+    return UNEXPECTED_CLAIM;
+  }
+  /** @type {string | null} */
+  let download = null;
+  if (certificateUrl === null) {
+    if (status !== "already_issued") return UNEXPECTED_CLAIM;
+  } else if (isWebUrl(certificateUrl)) {
+    download = certificateUrl;
+  } else {
+    return UNEXPECTED_CLAIM;
+  }
+  return {
+    ok: true,
+    status: /** @type {ClaimStatus} */ (status),
+    code,
+    validationUrl,
+    certificateUrl: download,
+  };
+};
+
+/** @type {ClaimResult} */
+const UNEXPECTED_CLAIM = {
+  ok: false,
+  error: "UNEXPECTED_RESPONSE",
+  retryAfterSeconds: null,
 };
 
 /**
@@ -313,6 +441,50 @@ export const createApiClient = (fetchFn) => ({
     }
     if (response.status === 201) return { ok: true };
     const error = await registrationError(response);
+    return {
+      ok: false,
+      error,
+      retryAfterSeconds: error === "RATE_LIMITED"
+        ? retryAfterSeconds(response)
+        : null,
+    };
+  },
+
+  /**
+   * @param {ClaimRequest} claim
+   * @returns {Promise<ClaimResult>}
+   */
+  claimCertificate: async (claim) => {
+    /** @type {Response} */
+    let response;
+    try {
+      response = await fetchFn(
+        `${SUPABASE_URL}/functions/v1/certificates/claims`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            event_code: claim.eventCode,
+            nombre_completo: claim.name,
+            correo: claim.email,
+            challenge_token: claim.challengeToken,
+          }),
+        },
+      );
+    } catch {
+      return { ok: false, error: "NETWORK_ERROR", retryAfterSeconds: null };
+    }
+    if (response.status === 200) {
+      /** @type {unknown} */
+      let body = null;
+      try {
+        body = await response.json();
+      } catch {
+        // A success that is not JSON breaks the contract.
+      }
+      return parseClaimBody(body);
+    }
+    const error = await claimError(response);
     return {
       ok: false,
       error,

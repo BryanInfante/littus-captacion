@@ -6,6 +6,11 @@ const REGISTRATION_PAGE = new URL(
   import.meta.url,
 );
 
+const CLAIM_PAGE = new URL(
+  "../../../../public/reclamar-certificado.html",
+  import.meta.url,
+);
+
 // linkedom implements no focus model, so focus() is recorded per document.
 const focusedByDocument = new WeakMap<object, unknown>();
 
@@ -49,6 +54,9 @@ const fakePage = (html: string): FakePage => {
 // The real page markup, so the view is tested against the ids it relies on.
 export const loadRegistrationPage = async (): Promise<FakePage> =>
   fakePage(await Deno.readTextFile(REGISTRATION_PAGE));
+
+export const loadClaimPage = async (): Promise<FakePage> =>
+  fakePage(await Deno.readTextFile(CLAIM_PAGE));
 
 export const emptyPage = (): FakePage =>
   fakePage("<!doctype html><html><head></head><body></body></html>");
