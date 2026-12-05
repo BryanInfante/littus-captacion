@@ -55,8 +55,8 @@ Entrega `ask-on-risk`. Pruebas: `deno task check` y `deno task test:db`.
     `{ kind: "published", templateExists,
     replaced, issuedCertificates }`.
   - Un fallo del constructor, de la lectura de firmas o de la subida se propaga
-    como `TEMPLATE_GENERATION_FAILED` (502), salvo los `DomainError` del
-    constructor (S9), que se propagan tal cual.
+    como `TEMPLATE_GENERATION_FAILED` (502) con la etapa en `fields` (L5), salvo
+    los `DomainError` del constructor (S9), que se propagan tal cual.
 - **S7. Puertos tocados (PT-02).** `FileReader.exists(path): Promise<boolean>`
   (Nextcloud: `PROPFIND` con `Depth: 0`; 404 → `false`; 207 válido y no
   colección → `true`; otro estado →
@@ -141,3 +141,13 @@ Entrega `ask-on-risk`. Pruebas: `deno task check` y `deno task test:db`.
   Desvíos aceptados: el 409 se comprueba antes de construir; la guarda de
   secreto corre antes del enrutamiento (401/503 también en rutas desconocidas);
   `operator` queda en `NOT_DEPLOYED` de `deploy_workflow_test.ts` hasta PT-05.
+- L5 (2026-12-05): `802b9c7` evaluado `high` (guarda de secreto compartida con
+  los webhooks): revisión nativa concedida por el usuario, aprobada y acusada
+  (`review-bbc4738de1216b6a`). Avisos atendidos: `sources.find` y `countIssued`
+  ya no escapan como 500; todo fallo de dependencia es
+  `TEMPLATE_GENERATION_FAILED` (502) con `fields` = la etapa (`event`,
+  `existing_template`, `issued_certificates`, `signatures`, `build`, `preview`,
+  `upload`), sin la causa. RED observado (un `Error` plano escapaba de
+  `sources.find`); `deno task check` 426 en verde. Riesgo aceptado: dos
+  publicaciones simultáneas sin `replace` pueden pisarse (comprobar y luego
+  subir); solo lo alcanza quien tiene el secreto del operador.

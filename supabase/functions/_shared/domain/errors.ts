@@ -28,12 +28,14 @@ export type DomainErrorCode =
 export type FieldsErrorCode =
   | "TEMPLATE_CONTENT_INCOMPLETE"
   | "TEMPLATE_TEXT_OVERFLOW"
-  | "TEMPLATE_IMAGE_TOO_LARGE";
+  | "TEMPLATE_IMAGE_TOO_LARGE"
+  // Names the step that failed (for example `upload`), never its cause.
+  | "TEMPLATE_GENERATION_FAILED";
 
 export class DomainError extends Error {
   // Whole seconds until the exhausted limit resets; only RATE_LIMITED has one.
   readonly retryAfterSeconds: number | undefined;
-  // Only the template errors carry the fields that caused them.
+  // Only the template errors carry the fields or step that caused them.
   readonly fields: readonly string[] | undefined;
 
   constructor(code: "RATE_LIMITED", retryAfterSeconds: number);

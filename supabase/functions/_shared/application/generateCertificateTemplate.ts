@@ -52,14 +52,26 @@ const SAMPLE_CODE = "MUESTRA";
 export const templateApprovalPhrase = (eventCode: string): string =>
   `PUBLICAR PLANTILLA ${eventCode}`;
 
-// Storage and builder failures are one outcome for the operator; the builder's
-// own DomainErrors (text overflow, oversized image) are specific and kept.
-const attempt = async <T>(action: () => Promise<T>): Promise<T> => {
+// The step a dependency failure happened in. It is the only detail the
+// operator gets: causes may carry paths or credentials and are dropped.
+type Step =
+  | "event"
+  | "existing_template"
+  | "issued_certificates"
+  | "signatures"
+  | "build"
+  | "preview"
+  | "upload";
+
+// Dependency failures are one outcome for the operator, labeled with their
+// step; the builder's own DomainErrors (text overflow, oversized image) are
+// specific and kept.
+const attempt = async <T>(step: Step, action: () => Promise<T>): Promise<T> => {
   try {
     return await action();
   } catch (error) {
     if (error instanceof DomainError) throw error;
-    throw new DomainError("TEMPLATE_GENERATION_FAILED");
+    throw new DomainError("TEMPLATE_GENERATION_FAILED", [step]);
   }
 };
 
@@ -74,34 +86,42 @@ export const generateCertificateTemplate = async (
     throw new DomainError("APPROVAL_REQUIRED");
   }
   const { sources, files, certificates, builder, renderer } = dependencies;
-  const source = await sources.find(eventCode);
+  const source = await attempt("event", () => sources.find(eventCode));
   if (source === null) throw new DomainError("EVENT_NOT_FOUND");
   const content = parseCertificateTemplateContent(source);
   const path = certificateTemplatePath(eventCode);
-  const templateExists = await attempt(() => files.exists(path));
+  const templateExists = await attempt(
+    "existing_template",
+    () => files.exists(path),
+  );
   if (
     input.mode === "publish" && templateExists && !input.replace
   ) {
     throw new DomainError("TEMPLATE_ALREADY_EXISTS");
   }
-  const issuedCertificates = await certificates.countIssued(eventCode);
-  const template = await attempt(async () =>
-    builder.build({
-      content,
-      signatures: await Promise.all(
+  const issuedCertificates = await attempt(
+    "issued_certificates",
+    () => certificates.countIssued(eventCode),
+  );
+  const signatures = await attempt(
+    "signatures",
+    () =>
+      Promise.all(
         content.signers.map((signer) => files.read(signer.signaturePath)),
       ),
-    })
+  );
+  const template = await attempt(
+    "build",
+    () => builder.build({ content, signatures }),
   );
   if (input.mode === "preview") {
-    const pdf = await attempt(() =>
+    const pdf = await attempt("preview", () =>
       renderer.render({
         templateBytes: template,
         name: SAMPLE_NAME,
         code: SAMPLE_CODE,
         validationUrl: validationUrl(dependencies.siteUrl, SAMPLE_CODE),
-      })
-    );
+      }));
     return {
       kind: "preview",
       pdf,
@@ -111,9 +131,12 @@ export const generateCertificateTemplate = async (
     };
   }
   if (input.replace) {
-    await attempt(() => files.upload(path, template, "application/pdf"));
+    await attempt(
+      "upload",
+      () => files.upload(path, template, "application/pdf"),
+    );
   } else {
-    await attempt(async () => {
+    await attempt("upload", async () => {
       if (files.uploadIfAbsent === undefined) {
         throw new Error("Atomic file creation is unavailable");
       }

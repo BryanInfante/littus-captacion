@@ -314,6 +314,61 @@ Deno.test("a failing builder, signature read or upload is TEMPLATE_GENERATION_FA
   );
 });
 
+Deno.test("a failure names only the step that failed, database lookups included", async () => {
+  const stageOf = async (
+    breakWorld: (world: Awaited<ReturnType<typeof templateWorld>>) => void,
+    mode: "preview" | "publish" = "publish",
+  ) => {
+    const world = await templateWorld();
+    breakWorld(world);
+    const error = await assertRejects(
+      () =>
+        mode === "publish" ? publish(world) : generateCertificateTemplate(
+          { eventCode: EVENT_CODE, mode: "preview" },
+          world.dependencies,
+        ),
+      DomainError,
+    );
+    return { code: error.code as string, fields: error.fields };
+  };
+  const failed = (stage: string) => ({
+    code: "TEMPLATE_GENERATION_FAILED" as string,
+    fields: [stage] as readonly string[] | undefined,
+  });
+  const down = () => Promise.reject(new Error("db down at /secret/path"));
+
+  assertEquals(
+    await stageOf((world) => world.dependencies.sources.find = down),
+    failed("event"),
+  );
+  assertEquals(
+    await stageOf((world) => world.files.failExists = true),
+    failed("existing_template"),
+  );
+  assertEquals(
+    await stageOf((world) =>
+      world.dependencies.certificates.countIssued = down
+    ),
+    failed("issued_certificates"),
+  );
+  assertEquals(
+    await stageOf((world) => world.files.failRead = true),
+    failed("signatures"),
+  );
+  assertEquals(
+    await stageOf((world) => world.builder.fail = new Error("boom")),
+    failed("build"),
+  );
+  assertEquals(
+    await stageOf((world) => world.renderer.fail = true, "preview"),
+    failed("preview"),
+  );
+  assertEquals(
+    await stageOf((world) => world.files.failUpload = true),
+    failed("upload"),
+  );
+});
+
 Deno.test("a failing preview renderer is TEMPLATE_GENERATION_FAILED", async () => {
   const world = await templateWorld();
   world.renderer.fail = true;

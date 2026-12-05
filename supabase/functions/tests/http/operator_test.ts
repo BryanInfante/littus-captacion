@@ -153,7 +153,10 @@ Deno.test("a builder overflow is 422 with its fields and a storage failure is 50
   storage.world.files.failRead = true;
   const second = await storage.handler(post());
   assertEquals(second.status, 502);
-  assertEquals(await second.json(), { error: "TEMPLATE_GENERATION_FAILED" });
+  assertEquals(await second.json(), {
+    error: "TEMPLATE_GENERATION_FAILED",
+    fields: ["signatures"],
+  });
 });
 
 Deno.test("an unknown event is 404", async () => {
