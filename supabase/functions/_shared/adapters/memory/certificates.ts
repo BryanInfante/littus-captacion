@@ -112,6 +112,19 @@ export class MemoryCertificates implements Certificates {
     return this.update(id, { status: "failed", error });
   }
 
+  countIssued(eventCode: string): Promise<number> {
+    const issued: ReadonlySet<string> = new Set([
+      "uploaded",
+      "emailed",
+      "external",
+    ]);
+    return Promise.resolve(
+      [...this.rows.values()].filter((row) =>
+        row.eventCode === eventCode && issued.has(row.status)
+      ).length,
+    );
+  }
+
   private findRow(email: string, eventCode: string): Certificate | undefined {
     return [...this.rows.values()].find((row) =>
       row.email === email && row.eventCode === eventCode

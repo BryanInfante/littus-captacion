@@ -18,6 +18,12 @@ const STATUS: Readonly<Record<DomainErrorCode, number>> = {
   CERTIFICATE_NOT_OFFERED: 409,
   REGISTRATION_NAME_INCOMPLETE: 409,
   CERTIFICATE_GENERATION_FAILED: 502,
+  TEMPLATE_CONTENT_INCOMPLETE: 422,
+  TEMPLATE_TEXT_OVERFLOW: 422,
+  TEMPLATE_IMAGE_TOO_LARGE: 422,
+  APPROVAL_REQUIRED: 403,
+  TEMPLATE_ALREADY_EXISTS: 409,
+  TEMPLATE_GENERATION_FAILED: 502,
 };
 
 export const errorResponse = (error: unknown, headers: Headers): Response => {
@@ -27,7 +33,10 @@ export const errorResponse = (error: unknown, headers: Headers): Response => {
     if (error.retryAfterSeconds !== undefined) {
       responseHeaders.set("retry-after", String(error.retryAfterSeconds));
     }
-    return Response.json({ error: error.code }, {
+    const body = error.fields === undefined
+      ? { error: error.code }
+      : { error: error.code, fields: error.fields };
+    return Response.json(body, {
       status: STATUS[error.code],
       headers: responseHeaders,
     });

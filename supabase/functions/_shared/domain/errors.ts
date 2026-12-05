@@ -15,26 +15,48 @@ export type DomainErrorCode =
   | "NOT_REGISTERED"
   | "CERTIFICATE_NOT_OFFERED"
   | "REGISTRATION_NAME_INCOMPLETE"
-  | "CERTIFICATE_GENERATION_FAILED";
+  | "CERTIFICATE_GENERATION_FAILED"
+  | "TEMPLATE_CONTENT_INCOMPLETE"
+  | "TEMPLATE_TEXT_OVERFLOW"
+  | "TEMPLATE_IMAGE_TOO_LARGE"
+  | "APPROVAL_REQUIRED"
+  | "TEMPLATE_ALREADY_EXISTS"
+  | "TEMPLATE_GENERATION_FAILED";
+
+// Errors that name the offending request or event fields, in the vocabulary
+// of the operator API (for example `signers[1].name`).
+export type FieldsErrorCode =
+  | "TEMPLATE_CONTENT_INCOMPLETE"
+  | "TEMPLATE_TEXT_OVERFLOW"
+  | "TEMPLATE_IMAGE_TOO_LARGE";
 
 export class DomainError extends Error {
   // Whole seconds until the exhausted limit resets; only RATE_LIMITED has one.
   readonly retryAfterSeconds: number | undefined;
+  // Only the template errors carry the fields that caused them.
+  readonly fields: readonly string[] | undefined;
 
   constructor(code: "RATE_LIMITED", retryAfterSeconds: number);
-  constructor(code: Exclude<DomainErrorCode, "RATE_LIMITED">);
-  constructor(readonly code: DomainErrorCode, retryAfterSeconds?: number) {
+  constructor(code: FieldsErrorCode, fields: readonly string[]);
+  constructor(
+    code: Exclude<DomainErrorCode, "RATE_LIMITED" | FieldsErrorCode>,
+  );
+  constructor(
+    readonly code: DomainErrorCode,
+    detail?: number | readonly string[],
+  ) {
     super(code);
     this.name = "DomainError";
-    if (
-      retryAfterSeconds !== undefined && !Number.isFinite(retryAfterSeconds)
-    ) {
+    if (typeof detail === "number" && !Number.isFinite(detail)) {
       throw new RangeError("Retry delay must be a finite number of seconds");
     }
     // Retry-After needs a positive integer: round up so a client never retries
     // before the window has actually reset.
-    this.retryAfterSeconds = retryAfterSeconds === undefined
-      ? undefined
-      : Math.max(1, Math.ceil(retryAfterSeconds));
+    this.retryAfterSeconds = typeof detail === "number"
+      ? Math.max(1, Math.ceil(detail))
+      : undefined;
+    this.fields = typeof detail === "object"
+      ? Object.freeze([...detail])
+      : undefined;
   }
 }

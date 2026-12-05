@@ -157,5 +157,14 @@ export const createSupabaseCertificates = (config: {
     markEmailDelayed: (id, error) => update(id, { certificate_error: error }),
     markFailed: (id, error) =>
       update(id, { certificate_status: "failed", certificate_error: error }),
+    countIssued: async (eventCode) => {
+      const { count, error } = await table().select("id", {
+        count: "exact",
+        head: true,
+      }).eq("masterclass_codigo", eventCode)
+        .in("certificate_status", ["uploaded", "emailed", "external"]);
+      if (error !== null || count === null) throw new Error(UNAVAILABLE);
+      return count;
+    },
   };
 };

@@ -104,5 +104,6 @@ export const withOverrides = (
   markEmailed: (id, delivery) => base.markEmailed(id, delivery),
   markEmailDelayed: (id, error) => base.markEmailDelayed(id, error),
   markFailed: (id, error) => base.markFailed(id, error),
+  countIssued: (eventCode) => base.countIssued(eventCode),
   ...overrides,
 });

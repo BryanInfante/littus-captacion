@@ -256,6 +256,36 @@ for (const adapter of ["memory", "supabase"] as const) {
         },
       );
       await t.step(
+        "countIssued counts only the event's certificates that exist for someone",
+        async () => {
+          // One emailed row so far; failed and rendering rows never count.
+          assertEquals(await certificates.countIssued(eventCode), 1);
+          await certificates.create({
+            ...newRow,
+            email: "rendering@example.invalid",
+            code: "ECCIA-TEST-33333333",
+          });
+          assertEquals(await certificates.countIssued(eventCode), 1);
+          const rendering = await certificates.find(
+            "rendering@example.invalid",
+            eventCode,
+          );
+          await certificates.markFailed(rendering!.id, "Failed");
+          assertEquals(await certificates.countIssued(eventCode), 1);
+          await certificates.markUploaded(rendering!.id, {
+            storagePath: `Root/certificados/${eventCode}/2026/x.pdf`,
+            downloadUrl: "https://project.example.invalid/download",
+            at: LATER,
+          });
+          assertEquals(await certificates.countIssued(eventCode), 2);
+          // The scope is the event: another event's rows are not counted.
+          assertEquals(
+            await certificates.countIssued(`other-${eventCode}`),
+            0,
+          );
+        },
+      );
+      await t.step(
         "rows issued outside the system keep their shape",
         async () => {
           await seedExternal("external@example.invalid", "ECCIA-TEST-EEEEEEEE");
@@ -278,6 +308,8 @@ for (const adapter of ["memory", "supabase"] as const) {
               error: null,
             },
           );
+          // Rows issued elsewhere count as issued too.
+          assertEquals(await certificates.countIssued(eventCode), 3);
         },
       );
     } finally {

@@ -195,16 +195,32 @@ const parseDavResource = (body: string): DavResource | undefined => {
   };
 };
 
-const propfind = async (
+async function propfind(
   operation: FileStorageOperation,
   fetcher: typeof fetch,
   href: string,
   authorization: string,
-): Promise<DavResource> => {
+): Promise<DavResource>;
+// With `missingIsNull`, a 404 means the resource is absent instead of failing.
+async function propfind(
+  operation: FileStorageOperation,
+  fetcher: typeof fetch,
+  href: string,
+  authorization: string,
+  missingIsNull: true,
+): Promise<DavResource | null>;
+async function propfind(
+  operation: FileStorageOperation,
+  fetcher: typeof fetch,
+  href: string,
+  authorization: string,
+  missingIsNull = false,
+): Promise<DavResource | null> {
   const response = await send(operation, fetcher, href, {
     method: "PROPFIND",
     headers: { Authorization: authorization, Depth: "0" },
   });
+  if (missingIsNull && response.status === 404) return null;
   if (response.status !== 207) {
     throw new FileStorageUnavailableError(operation, response.status);
   }
@@ -235,7 +251,7 @@ const propfind = async (
     throw new FileStorageUnavailableError(operation, response.status);
   }
   return resource;
-};
+}
 
 export const createNextcloudFileStorage = (
   config: WebDavConfig,
@@ -321,6 +337,21 @@ export const createNextcloudFileStorage = (
       } catch {
         throw new FileStorageUnavailableError("read", response.status);
       }
+    },
+    exists: async (path) => {
+      const resource = await propfind(
+        "read",
+        fetcher,
+        url(path),
+        authorization,
+        true,
+      );
+      if (resource === null) return false;
+      // A folder at the path is not the file the caller is asking about.
+      if (resource.collection) {
+        throw new FileStorageUnavailableError("read", 207);
+      }
+      return true;
     },
     delete: async (path) => {
       const response = await send("delete", fetcher, url(path), {

@@ -16,8 +16,12 @@ const FUNCTIONS_ROOT = new URL("../../", import.meta.url);
 const WORKFLOW_PATH = ".github/workflows/deploy-supabase-functions.yml";
 
 // Function directories the workflow must not deploy yet, each with its
-// reason. Empty while every function is deployed.
-const NOT_DEPLOYED: readonly string[] = [];
+// reason. Remove an entry when the workflow and config.toml deploy it.
+const NOT_DEPLOYED: readonly string[] = [
+  // The operator group has no runtime entry point until the PDF adapter lands
+  // (FN-04-04 PT-04); the workflow and config.toml gain it there.
+  "operator",
+];
 
 const readFunctionDirectories = async (): Promise<Set<string>> => {
   const directories = new Set<string>();

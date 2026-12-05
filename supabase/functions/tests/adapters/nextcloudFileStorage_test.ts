@@ -487,3 +487,85 @@ Deno.test("Nextcloud storage accepts only the certificate and template file layo
     await assertRejects(() => storage.read(path), Error, "Unsafe WebDAV path");
   }
 });
+
+const EXISTS_URL =
+  "https://cloud.example.invalid/remote.php/dav/files/user/Littus%20Root/plantillas/scan-a.pdf";
+const EXISTS_HREF =
+  "/remote.php/dav/files/user/Littus%20Root/plantillas/scan-a.pdf";
+
+const existsStorage = (answer: () => Response | Promise<Response>) => {
+  const calls: { url: string; method: string; depth: string | null }[] = [];
+  const storage = createNextcloudFileStorage(config, (input, init) => {
+    calls.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      depth: new Headers(init?.headers).get("depth"),
+    });
+    return Promise.resolve(answer());
+  });
+  return { storage, calls };
+};
+
+Deno.test("Nextcloud storage reports an existing file with one Depth 0 PROPFIND", async () => {
+  const { storage, calls } = existsStorage(() =>
+    fileEvidence(EXISTS_HREF, "application/pdf", 10)
+  );
+  assertEquals(await storage.exists("plantillas/scan-a.pdf"), true);
+  assertEquals(calls, [{ url: EXISTS_URL, method: "PROPFIND", depth: "0" }]);
+});
+
+Deno.test("Nextcloud storage reports a missing file as false on 404", async () => {
+  const { storage } = existsStorage(() => new Response(null, { status: 404 }));
+  assertEquals(await storage.exists("plantillas/scan-a.pdf"), false);
+});
+
+Deno.test("Nextcloud storage does not guess when existence cannot be told", async () => {
+  const failing = existsStorage(() => new Response(null, { status: 500 }));
+  const error = await assertRejects(
+    () => failing.storage.exists("plantillas/scan-a.pdf"),
+    FileStorageUnavailableError,
+  );
+  assertEquals([error.operation, error.status], ["read", 500]);
+
+  const collection = existsStorage(() => collectionEvidence(EXISTS_HREF));
+  await assertRejects(
+    () => collection.storage.exists("plantillas/scan-a.pdf"),
+    FileStorageUnavailableError,
+  );
+
+  const mismatched = existsStorage(() =>
+    fileEvidence(
+      "/remote.php/dav/files/user/Littus%20Root/plantillas/other.pdf",
+      "application/pdf",
+      10,
+    )
+  );
+  await assertRejects(
+    () => mismatched.storage.exists("plantillas/scan-a.pdf"),
+    FileStorageUnavailableError,
+  );
+
+  const offline = createNextcloudFileStorage(
+    config,
+    () =>
+      Promise.reject(new Error("https://user:secret@cloud.example.invalid")),
+  );
+  const network = await assertRejects(
+    () => offline.exists("plantillas/scan-a.pdf"),
+    FileStorageUnavailableError,
+  );
+  assertEquals([network.operation, network.status], ["read", undefined]);
+  assertEquals(network.message.includes("secret"), false);
+});
+
+Deno.test("Nextcloud storage checks existence only for safe paths", async () => {
+  const { storage, calls } = existsStorage(() =>
+    new Response(null, { status: 404 })
+  );
+  await assertRejects(
+    () => storage.exists("../plantillas/scan-a.pdf"),
+    Error,
+    "Unsafe WebDAV path",
+  );
+  assertEquals(calls.length, 0);
+});

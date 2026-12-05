@@ -53,4 +53,7 @@ export interface Certificates {
   // The status does not change; only the reason of the failed send is kept.
   markEmailDelayed(id: string, error: string): Promise<void>;
   markFailed(id: string, error: string): Promise<void>;
+  // Certificates of the event that exist for someone: uploaded, emailed or
+  // issued elsewhere. Rows still rendering or failed do not count.
+  countIssued(eventCode: string): Promise<number>;
 }

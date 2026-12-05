@@ -8,6 +8,7 @@ export class MemoryFileStorage implements FileStorage, FileReader {
   failUpload = false;
   failDelete = false;
   failRead = false;
+  failExists = false;
 
   upload(
     path: string,
@@ -27,6 +28,13 @@ export class MemoryFileStorage implements FileStorage, FileReader {
       return Promise.reject(new Error("Storage unavailable"));
     }
     return Promise.resolve(file.bytes.slice());
+  }
+
+  exists(path: string): Promise<boolean> {
+    if (this.failExists) {
+      return Promise.reject(new Error("Storage unavailable"));
+    }
+    return Promise.resolve(this.files.has(path));
   }
 
   delete(path: string): Promise<void> {

@@ -1,6 +1,7 @@
 import { assertEquals, assertThrows } from "../dev_deps.ts";
 import { parseWebhookConfig } from "../../_shared/config.ts";
 import { withWebhookAuth } from "../../_shared/http/webhook.ts";
+import { withSecretHeader } from "../../_shared/http/secretHeader.ts";
 
 const SECRET = "fixture-webhook-secreto-\u00f1";
 const ROUTE = "https://edge.example.invalid/functions/v1/webhook";
@@ -106,4 +107,27 @@ Deno.test("webhook secret resolution is lazy until a request arrives", () => {
   });
 
   assertEquals(resolutionCount, 0);
+});
+
+Deno.test("the shared secret guard takes its header name and secret provider", async () => {
+  const guard = withSecretHeader(
+    "x-custom-secret",
+    () => new Response("accepted"),
+    () => SECRET,
+  );
+  const withHeader = (name: string, value: string) =>
+    new Request(ROUTE, { method: "POST", headers: { [name]: value } });
+  assertEquals(
+    (await guard(withHeader("x-custom-secret", SECRET))).status,
+    200,
+  );
+  // The webhook header is not this guard's header.
+  assertEquals(
+    (await guard(withHeader("x-eccia-webhook-secret", SECRET))).status,
+    401,
+  );
+  assertEquals(
+    (await guard(withHeader("x-custom-secret", "nope"))).status,
+    401,
+  );
 });

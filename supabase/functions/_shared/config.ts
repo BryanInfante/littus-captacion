@@ -193,3 +193,30 @@ export const parseCertificatesConfig = (
 
 export const loadCertificatesConfig = (): CertificatesConfig =>
   parseCertificatesConfig(Deno.env.toObject());
+
+export type OperatorConfig = {
+  readonly supabaseUrl: string;
+  readonly supabaseServiceRoleKey: string;
+  readonly publicSiteUrl: string;
+  readonly storage: InspectorStorageConfig;
+  // Shared secret of the operator header; never logged.
+  readonly operatorSecret: string;
+};
+
+// Loaded only by the operator group: it reads events and certificate counts,
+// stamps previews with the site URL and writes the storage root. No claim,
+// mail or webhook secret is needed there.
+export const parseOperatorConfig = (env: Environment): OperatorConfig => ({
+  supabaseUrl: origin(required(env, "SUPABASE_URL"), "SUPABASE_URL", anyHttp),
+  supabaseServiceRoleKey: serviceRoleKey(env),
+  publicSiteUrl: origin(
+    required(env, "PUBLIC_SITE_URL"),
+    "PUBLIC_SITE_URL",
+    httpsOrLocal,
+  ),
+  storage: parseInspectorStorageConfig(env),
+  operatorSecret: required(env, "OPERATOR_SECRET"),
+});
+
+export const loadOperatorConfig = (): OperatorConfig =>
+  parseOperatorConfig(Deno.env.toObject());

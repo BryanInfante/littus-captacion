@@ -25,4 +25,7 @@ export interface FileStorage {
 export interface FileReader {
   // Rejects with FileStorageUnavailableError when the file cannot be read.
   read(path: string): Promise<Uint8Array>;
+  // Whether a file exists at the path. Rejects with FileStorageUnavailableError
+  // when that cannot be told (a missing file is `false`, not an error).
+  exists(path: string): Promise<boolean>;
 }
