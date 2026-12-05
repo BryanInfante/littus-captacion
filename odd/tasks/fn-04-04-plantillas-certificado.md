@@ -62,12 +62,12 @@ Entrega `ask-on-risk`. Pruebas: `deno task check` y `deno task test:db`.
   colección → `true`; otro estado →
   `FileStorageUnavailableError("read",
   status)`; reutiliza la validación de
-  `propfind`). `FileStorage.uploadIfAbsent?` crea sin sobrescribir
-  (`false` = existe); Nextcloud usa `If-None-Match: *` (412 = conflicto); si
-  falta la capacidad, el caso de uso falla cerrado. `Certificates.countIssued(
-  eventCode)`: filas del evento con
-  estado `uploaded`, `emailed` o `external` (Supabase:
-  `count: "exact", head: true`).
+  `propfind`). `FileStorage.uploadIfAbsent?` crea sin sobrescribir (`false` =
+  existe); Nextcloud usa `If-None-Match: *` (412 = conflicto); si falta la
+  capacidad, el caso de uso falla cerrado.
+  `Certificates.countIssued(
+  eventCode)`: filas del evento con estado
+  `uploaded`, `emailed` o `external` (Supabase: `count: "exact", head: true`).
 - **S8. Grupo `operator` (PT-02).** `operator/index.ts` exporta
   `createHandler(dependencies)` con la ruta
   `POST
@@ -96,33 +96,63 @@ Entrega `ask-on-risk`. Pruebas: `deno task check` y `deno task test:db`.
   `config.ts`: `supabaseUrl`, `supabaseServiceRoleKey` (ambas rutas de la clave
   secreta), `publicSiteUrl`, `storage` (Nextcloud) y `operatorSecret`
   (`OPERATOR_SECRET`, obligatorio). Ningún otro grupo gana secretos nuevos.
+- **S11. Firmantes en la base (PT-03).** Migración nueva (forward-only, sin
+  aplicar en remoto) que crea `public.eccia_firmantes` (`id uuid` clave con
+  `gen_random_uuid()`, `nombre text`, `cargo text`, `firma_ruta text`,
+  `creado_en timestamptz default now()`; todos `not null`; `check` de 1 a 60
+  caracteres sin espacios en los extremos para nombre y cargo,
+  `firma_ruta ~
+  '^firmas/[A-Za-z0-9_-]+\.png$'`, `unique (firma_ruta)`) y
+  `public.eccia_evento_firmantes` (`masterclass_codigo text` FK a
+  `eccia_eventos` con `on delete cascade`, `firmante_id uuid` FK a
+  `eccia_firmantes` con `on delete restrict`,
+  `orden smallint check (orden in
+  (1, 2))`; clave primaria
+  `(masterclass_codigo, orden)`; `unique
+  (masterclass_codigo, firmante_id)`).
+  RLS activo en ambas, sin políticas y con `revoke all` a `anon` y
+  `authenticated`: solo el rol de servicio las lee. Sin datos de producción en
+  la migración (S3). `database.types.ts` regenerado desde el stack local.
+  Adaptador `adapters/supabase/
+  certificateTemplateSources.ts` que implementa
+  `CertificateTemplateSources` con una sola consulta (fila del evento con
+  `event_title_linea_1`, `event_title_linea_2`, `descripcion`, `duracion`,
+  `fecha_texto` y sus firmantes por `orden`); evento inexistente → `null`; error
+  de la consulta → `Error` sin datos. Suite de contrato del puerto que corre
+  contra memoria y contra el stack local (evento sin firmantes, con uno, con dos
+  en orden, evento inexistente), más la prueba de privilegios públicos que fija
+  que `anon` y `authenticated` no leen ni escriben las tablas nuevas.
 
-- **S11. Corrección de concurrencia (revisión nativa).** Hallazgo confirmado:
-  "Publishing with replace=false does not protect against concurrent replacement."
-  Autorización: "Corregir preservando la rama original (recomendado)".
-  Creación atómica sin sobrescribir, conflicto `TEMPLATE_ALREADY_EXISTS` y prueba
-  de dos publicaciones intercaladas. Único hallazgo `R3-publish-no-clobber-race`,
-  revisión `review-2c8f3dc53fc3682a`; plan aceptado: máximo 200 líneas diff.
+- **S12. Corrección de concurrencia (revisión nativa).** Hallazgo confirmado:
+  "Publishing with replace=false does not protect against concurrent
+  replacement." Autorización: "Corregir preservando la rama original
+  (recomendado)". Creación atómica sin sobrescribir, conflicto
+  `TEMPLATE_ALREADY_EXISTS` y prueba de dos publicaciones intercaladas. Único
+  hallazgo `R3-publish-no-clobber-race`, revisión `review-2c8f3dc53fc3682a`;
+  plan aceptado: máximo 200 líneas diff.
 
 ## Tasks
 
-| ID    | Specs  | Ruta                            | Estado    | Evidencia                  |
-| ----- | ------ | ------------------------------- | --------- | -------------------------- |
-| T1 | S11 | delegada (contexto) | en curso | commit pendiente |
-| PT-01 | S1     | inline                          | hecho     | plan, "Resultado de PT-01" |
-| PT-02 | S4-S10 | delegada (respaldo de contexto) | hecho     | ver L4                     |
-| PT-03 | S3, S4 | inline                          | pendiente |                            |
-| PT-04 | S2, S4 | inline                          | pendiente |                            |
-| PT-05 | S3, S4 | inline                          | pendiente |                            |
+| ID    | Specs   | Ruta                            | Estado    | Evidencia                  |
+| ----- | ------- | ------------------------------- | --------- | -------------------------- |
+| T1    | S12     | delegada (contexto)             | hecho     | 1d25966; revisión aprobada |
+| PT-01 | S1      | inline                          | hecho     | plan, "Resultado de PT-01" |
+| PT-02 | S4-S10  | delegada (respaldo de contexto) | hecho     | ver L4                     |
+| PT-03 | S3, S11 | delegada (respaldo de contexto) | hecho     | ver L6                     |
+| PT-04 | S2, S4  | inline                          | pendiente |                            |
+| PT-05 | S3, S4  | inline                          | pendiente |                            |
 
 ## Log
 
-- L6 (T1/S11): RED: 2 éxitos vs. 1 esperado; GREEN app 14/14, adapter 23/23,
-  check 427/427. Upload normal vs. 802b9c7: igual, salida 0.
+- L6 (T1/S12, antes S11): RED: 2 éxitos vs. 1 esperado; GREEN app 14/14, adapter
+  23/23; writer y padre: check 427/427 (126 pasos). Commit 1d25966, revisión
+  review-2c8f3dc53fc3682a aprobada y acusada. Verificación independiente
+  estática favorable; ejecución no disponible: preparador no admite worktree.
+  Upload normal vs. 802b9c7: igual, salida 0.
 - L5 (2026-12-06, usuario): "ok, entonces haz la revisión y luego pasa al push".
-  Luego autorizó "Corregir preservando la rama original (recomendado)".
-  T1 (PC-01) / S11 / delegada por contexto / en curso / commit pendiente.
-  Rama original intacta; corrección en `fix/certificate-template-no-clobber`.
+  Luego autorizó "Corregir preservando la rama original (recomendado)". T1
+  (PC-01) / S11 / delegada por contexto / en curso / commit pendiente. Rama
+  original intacta; corrección en `fix/certificate-template-no-clobber`.
 
 - L1 (2026-12-05, usuario): "si" a "¿Querés que arranque con el plan de
   FN-04-04, la generación de plantillas desde los datos del evento?".
@@ -151,3 +181,11 @@ Entrega `ask-on-risk`. Pruebas: `deno task check` y `deno task test:db`.
   `sources.find`); `deno task check` 426 en verde. Riesgo aceptado: dos
   publicaciones simultáneas sin `replace` pueden pisarse (comprobar y luego
   subir); solo lo alcanza quien tiene el secreto del operador.
+- L6 (2026-12-05): PT-03 implementado por un writer delegado. Migración
+  `20261205120000_add_certificate_signers.sql` aplicada solo al stack local;
+  `database.types.ts` regenerado (solo las dos tablas nuevas); adaptador
+  Supabase de `CertificateTemplateSources` con una consulta embebida; suites de
+  contrato (memoria y local), de invariantes del esquema y de privilegios
+  públicos. RED observado (módulo y tablas ausentes). `deno task check` 426,
+  `deno task test:db` 27 (repetido por el padre), `check_migrations.py` 31
+  migraciones válidas.

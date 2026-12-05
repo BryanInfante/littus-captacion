@@ -30,6 +30,47 @@ export type Database = {
   };
   "public": {
     Tables: {
+      "eccia_evento_firmantes": {
+        Row: {
+          "firmante_id": string;
+          "masterclass_codigo": string;
+          "orden": number;
+        };
+        ComputedFields: never;
+        Insert: {
+          "firmante_id": string;
+          "masterclass_codigo": string;
+          "orden": number;
+        };
+        Update: {
+          "firmante_id"?: string;
+          "masterclass_codigo"?: string;
+          "orden"?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "eccia_evento_firmantes_firmante_id_fkey";
+            columns: ["firmante_id"];
+            isOneToOne: false;
+            referencedRelation: "eccia_firmantes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "eccia_evento_firmantes_masterclass_codigo_fkey";
+            columns: ["masterclass_codigo"];
+            isOneToOne: false;
+            referencedRelation: "eccia_eventos";
+            referencedColumns: ["masterclass_codigo"];
+          },
+          {
+            foreignKeyName: "eccia_evento_firmantes_masterclass_codigo_fkey";
+            columns: ["masterclass_codigo"];
+            isOneToOne: false;
+            referencedRelation: "eccia_eventos_publicos";
+            referencedColumns: ["masterclass_codigo"];
+          },
+        ];
+      };
       "eccia_eventos": {
         Row: {
           "activo": boolean;
@@ -200,6 +241,31 @@ export type Database = {
             referencedColumns: ["masterclass_codigo"];
           },
         ];
+      };
+      "eccia_firmantes": {
+        Row: {
+          "cargo": string;
+          "creado_en": string;
+          "firma_ruta": string;
+          "id": string;
+          "nombre": string;
+        };
+        ComputedFields: never;
+        Insert: {
+          "cargo": string;
+          "creado_en"?: string;
+          "firma_ruta": string;
+          "id"?: string;
+          "nombre": string;
+        };
+        Update: {
+          "cargo"?: string;
+          "creado_en"?: string;
+          "firma_ruta"?: string;
+          "id"?: string;
+          "nombre"?: string;
+        };
+        Relationships: [];
       };
       "eccia_limites_solicitud": {
         Row: {

@@ -147,6 +147,36 @@ Deno.test("public roles cannot read or write base tables in schema public", asyn
     );
 
     await t.step(
+      "signer tables exist and are closed to public roles",
+      async () => {
+        const rows = await sql<
+          { table_name: string; role: string; privilege: string }[]
+        >`
+        select t.name as table_name, r.role, p.privilege
+        from unnest(array['eccia_firmantes', 'eccia_evento_firmantes']) as t(name)
+        cross join unnest(array['anon', 'authenticated']) as r(role)
+        cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p(privilege)
+        where to_regclass('public.' || t.name) is null
+           or has_table_privilege(r.role, to_regclass('public.' || t.name), p.privilege)
+        order by 1, 2, 3
+      `;
+        assertEquals(
+          rows.map((r) => `${r.table_name}: ${r.role} has ${r.privilege}`),
+          [],
+          "signer tables are missing or open to public roles",
+        );
+        const [{ closed }] = await sql<{ closed: number }[]>`
+        select count(*)::int as closed
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+        where c.relname in ('eccia_firmantes', 'eccia_evento_firmantes')
+          and c.relrowsecurity
+      `;
+        assertEquals(closed, 2, "row level security must be enabled");
+      },
+    );
+
+    await t.step(
       "no policies target public roles",
       async () => {
         const rows = await sql<
