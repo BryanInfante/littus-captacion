@@ -170,3 +170,26 @@ export const parseDbEventsConfig = (env: Environment): DbEventsConfig => ({
 
 export const loadDbEventsConfig = (): DbEventsConfig =>
   parseDbEventsConfig(Deno.env.toObject());
+
+export type CertificatesConfig = Config & {
+  readonly resendApiKey: string;
+  readonly mailFrom: string;
+  readonly mailReplyTo: string;
+  readonly storage: InspectorStorageConfig;
+};
+
+// Loaded only by the certificates group: it claims (challenge and limits),
+// emails the PDF and reads/writes the storage root, so it needs all three
+// groups of settings. Other groups never gain these as required secrets.
+export const parseCertificatesConfig = (
+  env: Environment,
+): CertificatesConfig => ({
+  ...parseConfig(env),
+  resendApiKey: required(env, "RESEND_API_KEY"),
+  mailFrom: required(env, "MAIL_FROM"),
+  mailReplyTo: required(env, "MAIL_REPLY_TO"),
+  storage: parseInspectorStorageConfig(env),
+});
+
+export const loadCertificatesConfig = (): CertificatesConfig =>
+  parseCertificatesConfig(Deno.env.toObject());

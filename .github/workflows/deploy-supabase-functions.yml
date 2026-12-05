@@ -5,7 +5,7 @@ on:
     branches:
       - main
     paths:
-      - 'supabase/functions/issue-certificate/**'
+      - 'supabase/functions/certificates/**'
       - 'supabase/functions/public-api/**'
       - 'supabase/functions/db-events/**'
       - 'supabase/functions/_shared/**'
@@ -30,7 +30,7 @@ jobs:
         download-certificate
         sync-resend-contact
         send-workshop-reminder
-        issue-certificate
+        certificates
         send-course-access
         public-api
         db-events
