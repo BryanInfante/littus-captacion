@@ -623,10 +623,10 @@ rediseñar ni publicar. Se hace después de F4.
   con un slug nuevo; el operador solo ajusta fechas y textos.
 - Las rutas limpias por paso (`/inscripcion/`, `/certificados/`,
   `/verificacion/`) se coordinan con DOM-02 de `PLAN-DOMINIO-ECCIA.md`.
-- Nombre del dominio: **pendiente de decisión del usuario** antes de DOM-04. El
-  plan vigente dice `eccia.littusgroup.com` (decisión del 2026-10-18); el
-  2026-12-04 el usuario propuso `inscripcion.littusgroup.com` y confirmó que el
-  sitio es solo de ECCIA, pero no eligió entre los dos.
+- Nombre del dominio: **`eccia.littusgroup.com`** (decisión del usuario,
+  2026-12-05: "si ya está eccia, déjalo con eccia"). Se descarta
+  `inscripcion.littusgroup.com`, propuesto el 2026-12-04; las rutas limpias por
+  paso cuelgan de `eccia.littusgroup.com`, como dice `PLAN-DOMINIO-ECCIA.md`.
 
 ### Orden vigente (decisión del usuario, 2026-10-24)
 
