@@ -45,11 +45,12 @@ export interface Certificates {
       readonly at: Date;
     },
   ): Promise<void>;
+  // Records the latest delivery and clears the reason a failed send left.
   markEmailed(
     id: string,
     delivery: { readonly emailId: string; readonly at: Date },
   ): Promise<void>;
-  // The certificate stays valid and downloadable; only the reason is kept.
+  // The status does not change; only the reason of the failed send is kept.
   markEmailDelayed(id: string, error: string): Promise<void>;
   markFailed(id: string, error: string): Promise<void>;
 }

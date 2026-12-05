@@ -101,7 +101,7 @@ export class MemoryCertificates implements Certificates {
     id: string,
     _delivery: { readonly emailId: string; readonly at: Date },
   ): Promise<void> {
-    return this.update(id, { status: "emailed" });
+    return this.update(id, { status: "emailed", error: null });
   }
 
   markEmailDelayed(id: string, error: string): Promise<void> {

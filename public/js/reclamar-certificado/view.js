@@ -18,7 +18,6 @@ import { create, fieldError, required, textField } from "../core/dom.js";
  *
  * @typedef {object} FormRefs
  * @property {HTMLFormElement} form
- * @property {HTMLInputElement} name
  * @property {HTMLInputElement} email
  * @property {HTMLElement} challengeSlot
  * @property {HTMLButtonElement} submit
@@ -114,17 +113,12 @@ export const renderClaimForm = (document, event) => {
     " son obligatorios.",
   );
 
-  const name = textField(document, {
-    id: "nombre-certificado",
-    label: "Nombre completo",
-    help:
-      "Escríbelo exactamente como debe figurar en el certificado, de 5 a 160 caracteres.",
-    attributes: { type: "text", autocomplete: "name" },
-  });
+  // No name field: the certificate is printed with the registered name.
   const email = textField(document, {
     id: "correo",
     label: "Correo electrónico",
-    help: "Campo obligatorio. Debe ser el correo con el que te inscribiste.",
+    help:
+      "Campo obligatorio. Debe ser el correo con el que te inscribiste: allí te enviaremos el certificado, a nombre de tu inscripción.",
     attributes: {
       type: "email",
       autocomplete: "email",
@@ -169,7 +163,6 @@ export const renderClaimForm = (document, event) => {
 
   form.append(
     note,
-    name.wrapper,
     email.wrapper,
     challenge,
     submit,
@@ -179,7 +172,6 @@ export const renderClaimForm = (document, event) => {
 
   return {
     form,
-    name: name.input,
     email: email.input,
     challengeSlot,
     submit,
@@ -189,22 +181,18 @@ export const renderClaimForm = (document, event) => {
 
 /**
  * @param {FormRefs} refs
- * @returns {{ name: string, email: string }}
+ * @returns {{ email: string }}
  */
-export const readClaimForm = (refs) => ({
-  name: refs.name.value,
-  email: refs.email.value,
-});
+export const readClaimForm = (refs) => ({ email: refs.email.value });
 
 /**
- * Shows the values the claim will be sent with, so the person sees what
- * normalization did to them.
+ * Shows the value the claim will be sent with, so the person sees what
+ * normalization did to it.
  *
  * @param {FormRefs} refs
- * @param {{ name: string, email: string }} values
+ * @param {{ email: string }} values
  */
 export const showFieldValues = (refs, values) => {
-  refs.name.value = values.name;
   refs.email.value = values.email;
 };
 
@@ -215,7 +203,6 @@ export const showFieldValues = (refs, values) => {
 const fieldsOf = (refs) => {
   const document = refs.form.ownerDocument;
   return [
-    ["name", refs.name, required(document, "nombre-certificado-error")],
     ["email", refs.email, required(document, "correo-error")],
     ["challenge", refs.challengeSlot, required(document, "verificacion-error")],
   ];
@@ -307,11 +294,12 @@ export const setSubmitting = (refs, submitting) => {
 };
 
 /**
- * Replaces the form with the certificate: its code and the links to download
- * and validate it. Focus moves to the heading so the result is announced.
+ * Replaces the form with where the certificate went: the registered inbox.
+ * There is no code or link to show; focus moves to the heading so the result
+ * is announced.
  *
  * @param {Document} document
- * @param {Extract<ClaimOutcome, { kind: "ready" }>} outcome
+ * @param {Extract<ClaimOutcome, { kind: "sent" }>} outcome
  */
 export const renderResult = (document, outcome) => {
   const box = create(document, "div", {
@@ -322,34 +310,7 @@ export const renderResult = (document, outcome) => {
     text: outcome.title,
   });
   heading.tabIndex = -1;
-  const code = create(document, "p");
-  code.append(
-    "Código del certificado: ",
-    create(document, "strong", { text: outcome.code }),
-  );
-  const actions = create(document, "div", { className: "replay-actions" });
-  if (outcome.certificateUrl !== null) {
-    actions.append(
-      create(document, "a", {
-        className: "btn-primary",
-        text: "Descargar certificado",
-        attributes: { href: outcome.certificateUrl },
-      }),
-    );
-  }
-  actions.append(
-    create(document, "a", {
-      className: "btn-secondary",
-      text: "Validar certificado",
-      attributes: { href: outcome.validationUrl },
-    }),
-  );
-  box.append(
-    heading,
-    create(document, "p", { text: outcome.message }),
-    code,
-    actions,
-  );
+  box.append(heading, create(document, "p", { text: outcome.message }));
   renderContent(document, [box]);
   heading.focus();
 };

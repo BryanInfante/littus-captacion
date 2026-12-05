@@ -8,8 +8,8 @@
 # correos dejarían de salir EN SILENCIO: pg_net es asíncrono y descarta la
 # respuesta, de modo que la inscripción se guardaría igual y nadie se enteraría.
 
-# Llamadas anónimamente desde las páginas públicas (public/validar-certificado.html
-# y public/reclamar-certificado.html) y desde los enlaces de los correos.
+# Llamadas anónimamente desde public/validar-certificado.html y desde los
+# enlaces de los correos de entrega (la página de reclamo no muestra enlaces).
 
 [functions.validate-certificate]
 verify_jwt = false

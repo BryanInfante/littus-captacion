@@ -113,29 +113,21 @@ Deno.test("the claim form is labeled, described and wired to the event title", a
     label.getAttribute("for"),
     text(label),
   ]);
-  assertEquals(labels, [
-    ["nombre-certificado", "Nombre completo *"],
-    ["correo", "Correo electrónico *"],
-  ]);
-  assertEquals(refs.name.id, "nombre-certificado");
-  assertEquals(refs.name.getAttribute("autocomplete"), "name");
-  assertEquals(refs.name.hasAttribute("required"), true);
-  assertEquals(
-    text(byId(document, "nombre-certificado-help")),
-    "Escríbelo exactamente como debe figurar en el certificado, de 5 a 160 caracteres.",
-  );
+  // No name field: the printed name is the registered one.
+  assertEquals(labels, [["correo", "Correo electrónico *"]]);
+  assertEquals(document.getElementById("nombre-certificado"), null);
   assertEquals(refs.email.id, "correo");
   assertEquals(refs.email.getAttribute("type"), "email");
   assertEquals(refs.email.getAttribute("autocomplete"), "email");
   assertEquals(
     text(byId(document, "correo-help")),
-    "Campo obligatorio. Debe ser el correo con el que te inscribiste.",
+    "Campo obligatorio. Debe ser el correo con el que te inscribiste: allí te enviaremos el certificado, a nombre de tu inscripción.",
   );
-  for (const input of [refs.name, refs.email]) {
-    const described = (input.getAttribute("aria-describedby") ?? "").split(" ");
-    assertEquals(described, [`${input.id}-help`, `${input.id}-error`]);
-    for (const id of described) assertEquals(byId(document, id) !== null, true);
-  }
+  const described = (refs.email.getAttribute("aria-describedby") ?? "").split(
+    " ",
+  );
+  assertEquals(described, ["correo-help", "correo-error"]);
+  for (const id of described) assertEquals(byId(document, id) !== null, true);
   assertEquals(refs.challengeSlot, byId(document, "verificacion"));
   assertEquals(refs.challengeSlot.getAttribute("role"), "group");
   assertEquals(
@@ -157,19 +149,14 @@ Deno.test("event text is inserted as text, never as markup", async () => {
 Deno.test("readClaimForm returns the values as typed", async () => {
   const { document } = await loadClaimPage();
   const refs = renderClaimForm(document, EVENT);
-  refs.name.value = "  Ana  Pérez ";
   refs.email.value = " Ana@Example.com ";
-  assertEquals(readClaimForm(refs), {
-    name: "  Ana  Pérez ",
-    email: " Ana@Example.com ",
-  });
+  assertEquals(readClaimForm(refs), { email: " Ana@Example.com " });
 });
 
 Deno.test("showFieldValues writes the normalized values back", async () => {
   const { document } = await loadClaimPage();
   const refs = renderClaimForm(document, EVENT);
-  showFieldValues(refs, { name: "Ana Pérez", email: "ana@example.com" });
-  assertEquals(refs.name.value, "Ana Pérez");
+  showFieldValues(refs, { email: "ana@example.com" });
   assertEquals(refs.email.value, "ana@example.com");
 });
 
@@ -177,23 +164,16 @@ Deno.test("field errors are announced next to their field and focus the first in
   const { document, focused } = await loadClaimPage();
   const refs = renderClaimForm(document, EVENT);
 
-  showFieldErrors(refs, { name: "Nombre mal", email: "Correo mal" });
-  assertEquals(refs.name.getAttribute("aria-invalid"), "true");
+  showFieldErrors(refs, { email: "Correo mal" });
   assertEquals(refs.email.getAttribute("aria-invalid"), "true");
-  assertEquals(text(byId(document, "nombre-certificado-error")), "Nombre mal");
-  assertEquals(byId(document, "nombre-certificado-error").hidden, false);
   assertEquals(text(byId(document, "correo-error")), "Correo mal");
-  assertEquals(focused(), refs.name);
+  assertEquals(byId(document, "correo-error").hidden, false);
+  assertEquals(focused(), refs.email);
 
   clearFeedback(refs);
-  assertEquals(refs.name.hasAttribute("aria-invalid"), false);
   assertEquals(refs.email.hasAttribute("aria-invalid"), false);
-  assertEquals(byId(document, "nombre-certificado-error").hidden, true);
+  assertEquals(byId(document, "correo-error").hidden, true);
   assertEquals(text(byId(document, "correo-error")), "");
-
-  showFieldErrors(refs, { email: "Solo correo" });
-  assertEquals(refs.name.hasAttribute("aria-invalid"), false);
-  assertEquals(focused(), refs.email);
 });
 
 Deno.test("a challenge error focuses the widget group without marking an input", async () => {
@@ -242,20 +222,16 @@ Deno.test("setSubmitting disables the button and flags the form busy", async () 
   assertEquals(refs.form.getAttribute("aria-busy"), "false");
 });
 
-const READY = {
-  kind: "ready",
+const SENT = {
+  kind: "sent",
   title: "Tu certificado está listo",
-  message: "Descárgalo ahora.",
-  code: "UT1-0123ABCD",
-  validationUrl:
-    "https://site.example/validar-certificado.html?code=UT1-0123ABCD",
-  certificateUrl: "https://api.example/download-certificate?code=UT1-0123ABCD",
+  message: "Te lo enviamos al correo con el que te inscribiste.",
 } as const;
 
-Deno.test("an issued certificate replaces the form with code and both links", async () => {
+Deno.test("a sent certificate replaces the form with a message and no code or link", async () => {
   const { document, focused } = await loadClaimPage();
   renderClaimForm(document, EVENT);
-  renderResult(document, READY);
+  renderResult(document, SENT);
 
   assertEquals(document.querySelector("form"), null);
   const heading = byId(document, "reclamo-exito-titulo");
@@ -266,25 +242,7 @@ Deno.test("an issued certificate replaces the form with code and both links", as
   const box = content(document).firstElementChild;
   assertEquals([...(box?.children ?? [])].map((child) => text(child)), [
     "Tu certificado está listo",
-    "Descárgalo ahora.",
-    "Código del certificado: UT1-0123ABCD",
-    "Descargar certificadoValidar certificado",
+    "Te lo enviamos al correo con el que te inscribiste.",
   ]);
-  const links = [...content(document).querySelectorAll("a")].map((link) => [
-    text(link),
-    link.getAttribute("href"),
-  ]);
-  assertEquals(links, [
-    ["Descargar certificado", READY.certificateUrl],
-    ["Validar certificado", READY.validationUrl],
-  ]);
-});
-
-Deno.test("a certificate without a stored file omits the download link", async () => {
-  const { document } = await loadClaimPage();
-  renderResult(document, { ...READY, certificateUrl: null });
-  const links = [...content(document).querySelectorAll("a")].map((link) =>
-    text(link)
-  );
-  assertEquals(links, ["Validar certificado"]);
+  assertEquals(content(document).querySelector("a"), null);
 });

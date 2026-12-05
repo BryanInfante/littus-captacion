@@ -152,6 +152,7 @@ export const createSupabaseCertificates = (config: {
         certificate_resend_email_id: delivery.emailId,
         certificate_emailed_at: delivery.at.toISOString(),
         certificate_status: "emailed",
+        certificate_error: null,
       }),
     markEmailDelayed: (id, error) => update(id, { certificate_error: error }),
     markFailed: (id, error) =>

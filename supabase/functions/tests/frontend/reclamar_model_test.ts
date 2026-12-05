@@ -2,58 +2,15 @@ import { assertEquals } from "../dev_deps.ts";
 import {
   describeClaimError,
   describeClaimSuccess,
-  normalizeCertificateName,
   validateClaim,
 } from "../../../../public/js/reclamar-certificado/model.js";
 import type { ClaimError } from "../../../../public/js/core/api.js";
 
-Deno.test("the certificate name is trimmed and its inner whitespace collapsed", () => {
+Deno.test("a valid claim is the lowercase email only: the name comes from the registration", () => {
   assertEquals(
-    normalizeCertificateName("  Ana \t María\n Pérez  "),
-    "Ana María Pérez",
+    validateClaim({ email: " Ana@Example.COM " }),
+    { ok: true, values: { email: "ana@example.com" } },
   );
-});
-
-Deno.test("a valid claim is normalized: name spacing and lowercase email", () => {
-  assertEquals(
-    validateClaim({ name: "  Ana   Pérez ", email: " Ana@Example.COM " }),
-    { ok: true, values: { name: "Ana Pérez", email: "ana@example.com" } },
-  );
-});
-
-Deno.test("the certificate name follows the backend rule: 5 to 160 characters with a space", async (t) => {
-  const cases: [string, string, string | undefined][] = [
-    ["empty", "", "Escribe tu nombre completo."],
-    ["blank", "     ", "Escribe tu nombre completo."],
-    [
-      "one word",
-      "Anamaria",
-      "Escribe tu nombre y tu apellido, tal como debe figurar en el certificado.",
-    ],
-    [
-      "too short",
-      "A Pé",
-      "El nombre debe tener al menos 5 caracteres.",
-    ],
-    ["shortest valid", "Al Li", undefined],
-    ["longest valid", `${"a".repeat(79)} ${"b".repeat(80)}`, undefined],
-    [
-      "too long",
-      `${"a".repeat(80)} ${"b".repeat(80)}`,
-      "El nombre puede tener hasta 160 caracteres.",
-    ],
-    [
-      "counts code points, not UTF-16 units",
-      "😀😀 😀",
-      "El nombre debe tener al menos 5 caracteres.",
-    ],
-  ];
-  for (const [name, value, expected] of cases) {
-    await t.step(name, () => {
-      const result = validateClaim({ name: value, email: "ana@example.com" });
-      assertEquals(result.ok ? undefined : result.errors.name, expected);
-    });
-  }
 });
 
 Deno.test("the email follows the registration rules and is reported next to its field", async (t) => {
@@ -68,19 +25,10 @@ Deno.test("the email follows the registration rules and is reported next to its 
   ];
   for (const [email, expected] of cases) {
     await t.step(email || "empty", () => {
-      const result = validateClaim({ name: "Ana Pérez", email });
+      const result = validateClaim({ email });
       assertEquals(result.ok ? undefined : result.errors.email, expected);
     });
   }
-});
-
-Deno.test("both field errors are reported together", () => {
-  const result = validateClaim({ name: "", email: "" });
-  assertEquals(result.ok, false);
-  assertEquals(
-    !result.ok && Object.keys(result.errors).sort(),
-    ["email", "name"],
-  );
 });
 
 const failure = (error: ClaimError, retryAfterSeconds: number | null = null) =>
@@ -92,9 +40,8 @@ Deno.test("each claim error says where it is shown and what to do", async (t) =>
       "INVALID_INPUT",
       null,
       {
-        target: "name",
-        message:
-          "Revisa el nombre y el correo: algún dato no tiene el formato esperado.",
+        target: "email",
+        message: "Revisa el correo: no tiene el formato esperado.",
       },
     ],
     [
@@ -140,6 +87,16 @@ Deno.test("each claim error says where it is shown and what to do", async (t) =>
         target: "email",
         message:
           "No encontramos una inscripción con este correo en este evento. Usa el correo con el que te inscribiste.",
+      },
+    ],
+    [
+      "REGISTRATION_NAME_INCOMPLETE",
+      null,
+      {
+        target: "status",
+        title: "Tu inscripción no tiene tu nombre completo",
+        message:
+          "El certificado se emite con el nombre y el apellido de tu inscripción. Responde al correo de confirmación de tu inscripción para completarlo.",
       },
     ],
     [
@@ -205,70 +162,44 @@ Deno.test("each claim error says where it is shown and what to do", async (t) =>
   }
 });
 
-const CODE = "UT1-0123ABCD";
-const VALIDATION = "https://site.example/validar-certificado.html?code=" + CODE;
-const DOWNLOAD = "https://api.example/download-certificate?code=" + CODE;
-
 const success = (
   status: "issued" | "already_issued" | "pending" | "issued_email_delayed",
-  certificateUrl: string | null = DOWNLOAD,
-) =>
-  ({
-    ok: true,
-    status,
-    code: CODE,
-    validationUrl: VALIDATION,
-    certificateUrl,
-  }) as const;
+) => ({ ok: true, status }) as const;
 
-Deno.test("a pending certificate asks to try again later and offers no links", () => {
-  assertEquals(describeClaimSuccess(success("pending")), {
-    kind: "pending",
-    title: "Tu certificado se está generando",
-    message:
-      "Ya recibimos tu solicitud. Vuelve a enviar el formulario en unos minutos para descargarlo.",
-  });
-});
-
-Deno.test("an issued certificate offers download, validation and its code", async (t) => {
-  const base = {
-    kind: "ready",
-    code: CODE,
-    validationUrl: VALIDATION,
-  } as const;
-  await t.step("issued", () => {
-    assertEquals(describeClaimSuccess(success("issued")), {
-      ...base,
-      title: "Tu certificado está listo",
+Deno.test("a certificate not yet sent keeps the form with a notice", async (t) => {
+  await t.step("pending", () => {
+    assertEquals(describeClaimSuccess(success("pending")), {
+      kind: "notice",
+      title: "Tu certificado se está generando",
       message:
-        "Descárgalo ahora; también te lo enviamos por correo electrónico.",
-      certificateUrl: DOWNLOAD,
-    });
-  });
-  await t.step("already issued", () => {
-    assertEquals(describeClaimSuccess(success("already_issued")), {
-      ...base,
-      title: "Tu certificado ya estaba emitido",
-      message: "Puedes descargarlo de nuevo o validarlo con el enlace.",
-      certificateUrl: DOWNLOAD,
+        "Ya recibimos tu solicitud. Te llegará en unos minutos al correo con el que te inscribiste.",
     });
   });
   await t.step("email delayed", () => {
     assertEquals(describeClaimSuccess(success("issued_email_delayed")), {
-      ...base,
-      title: "Tu certificado está listo",
+      kind: "notice",
+      title: "Tu certificado está emitido",
       message:
-        "Descárgalo ahora. El correo con tu certificado llegará más tarde.",
-      certificateUrl: DOWNLOAD,
+        "No pudimos enviarlo por correo en este momento. Vuelve a enviar el formulario en unos minutos para recibirlo.",
     });
   });
-  await t.step("already issued without a stored file", () => {
-    assertEquals(describeClaimSuccess(success("already_issued", null)), {
-      ...base,
+});
+
+Deno.test("a sent certificate points to the registered inbox, never to a link", async (t) => {
+  await t.step("issued", () => {
+    assertEquals(describeClaimSuccess(success("issued")), {
+      kind: "sent",
+      title: "Tu certificado está listo",
+      message:
+        "Te lo enviamos al correo con el que te inscribiste. Si no lo ves, revisa la carpeta de spam.",
+    });
+  });
+  await t.step("already issued", () => {
+    assertEquals(describeClaimSuccess(success("already_issued")), {
+      kind: "sent",
       title: "Tu certificado ya estaba emitido",
       message:
-        "Este certificado no tiene un archivo para descargar, pero puedes validarlo con el enlace.",
-      certificateUrl: null,
+        "Te lo enviamos de nuevo al correo con el que te inscribiste. Si no lo ves, revisa la carpeta de spam.",
     });
   });
 });

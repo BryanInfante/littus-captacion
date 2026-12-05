@@ -59,6 +59,21 @@ Deno.test("title, duration and date come from the event row and the links from t
   assertEquals(html.includes("Seminario de Ultrasonido"), false);
 });
 
+Deno.test("a certificate without a stored PDF is delivered with its validation link only", () => {
+  const { html } = renderCertificateDelivery({
+    content: scanAContent,
+    recipientName: "Ana María Pérez",
+    siteUrl: SITE_URL,
+    code: CODE,
+    validationUrl: VALIDATION_URL,
+    certificateUrl: null,
+  });
+  assertEquals(html.includes("download-certificate"), false);
+  assertEquals(html.includes("Descargar certificado"), false);
+  assertEquals(html.includes(`href="${VALIDATION_URL}"`), true);
+  assertEquals(html.includes("Validar certificado"), true);
+});
+
 Deno.test("rows without a duration or date omit those lines", () => {
   const { html } = render({
     ...ut2Content,

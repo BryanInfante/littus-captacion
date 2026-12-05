@@ -9,13 +9,11 @@ import {
   certificateWorld,
   EVENT_CODE,
   PERSON_EMAIL,
-  PERSON_NAME,
 } from "../fixtures/certificate.ts";
 import { IP_REGISTRATION_LIMIT } from "../../_shared/domain/requestLimits.ts";
 
 const claim = () => ({
   eventCode: EVENT_CODE,
-  name: PERSON_NAME,
   email: Email.parse(PERSON_EMAIL),
   challengeToken: "private-challenge-token",
   remoteIp: "203.0.113.7",

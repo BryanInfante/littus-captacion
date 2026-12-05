@@ -34,17 +34,18 @@ export type Certificate = {
 const MIN_NAME_LENGTH = 5;
 const MAX_NAME_LENGTH = 160;
 
-// Same rule as the table's CHECK: the name is what gets printed, so it is the
-// full name as the person writes it, with whitespace normalized.
-export const parseCertificateName = (input: unknown): string => {
-  if (typeof input !== "string") throw new DomainError("INVALID_INPUT");
-  const value = input.trim().replace(/\s+/g, " ");
+// The printed name is the registered one, never what a claimant types: anyone
+// who knows a registered address may claim, so the claim must not choose the
+// name. Same rule as the table's CHECK (a full name, whitespace normalized); a
+// registered name that breaks it is the registration's problem, not bad input.
+export const printedNameFromRegistration = (registeredName: string): string => {
+  const value = registeredName.trim().replace(/\s+/g, " ");
   // PostgreSQL char_length counts code points, not UTF-16 code units.
   const length = [...value].length;
   if (
     length < MIN_NAME_LENGTH || length > MAX_NAME_LENGTH || !value.includes(" ")
   ) {
-    throw new DomainError("INVALID_INPUT");
+    throw new DomainError("REGISTRATION_NAME_INCOMPLETE");
   }
   return value;
 };

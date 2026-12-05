@@ -15,7 +15,8 @@ export type CertificateDeliveryInput = {
   readonly siteUrl: string;
   readonly code: string;
   readonly validationUrl: string;
-  readonly certificateUrl: string;
+  // Null for a certificate issued outside this system: it has no stored PDF.
+  readonly certificateUrl: string | null;
 };
 
 const present = (value: string | null): value is string =>
@@ -48,6 +49,11 @@ export const renderCertificateDelivery = (
     detailRow(label, value, index === details.length - 1)
   ).join("\n              ");
 
+  const buttons = input.certificateUrl === null
+    ? primaryButton(input.validationUrl, "Validar certificado")
+    : `${primaryButton(input.certificateUrl, "Descargar certificado")}
+              ${secondaryButton(input.validationUrl, "Validar certificado")}`;
+
   const logoUrl = escapeHtml(`${input.siteUrl}/brand/assets/logo-dark.png`);
 
   const html = `<!doctype html>
@@ -78,8 +84,7 @@ export const renderCertificateDelivery = (
               ${detailRows}
             </td></tr></table>
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 24px">
-              ${primaryButton(input.certificateUrl, "Descargar certificado")}
-              ${secondaryButton(input.validationUrl, "Validar certificado")}
+              ${buttons}
             </table>
             <p style="margin:0">Si necesitas ayuda con tu certificado, responde directamente a este correo.</p>
           </td></tr>

@@ -17,14 +17,22 @@ import {
   withOverrides,
 } from "../fixtures/certificate.ts";
 
-const input = (name = PERSON_NAME) => ({
+// The claim carries no name: whoever claims never decides what is printed.
+const input = () => ({
   eventCode: EVENT_CODE,
-  name,
   email: Email.parse(PERSON_EMAIL),
 });
 
 const CODE = "ECCIA-UT1-0A1B2C3D";
+const SEEDED_CODE = "ECCIA-UT1-AAAAAAAA";
 const PDF_PATH = `certificados/${EVENT_CODE}/2026/${CODE}.pdf`;
+const validation = (code: string) =>
+  `${SITE}/validar-certificado.html?code=${code}`;
+const download = (code: string) =>
+  `${API}/functions/v1/download-certificate?code=${code}`;
+// Every claim is its own delivery, so a resend is never swallowed as a replay.
+const attemptKey = (code: string, at = CERTIFICATE_NOW) =>
+  `certificate/${code}/${at.getTime()}`;
 
 const seeded = (overrides: Partial<Certificate>): Certificate => ({
   id: "seeded-certificate",
@@ -32,8 +40,8 @@ const seeded = (overrides: Partial<Certificate>): Certificate => ({
   email: PERSON_EMAIL,
   name: "Seeded Name",
   registrationId: "seeded-registration",
-  code: "ECCIA-UT1-AAAAAAAA",
-  validationUrl: `${SITE}/validar-certificado.html?code=ECCIA-UT1-AAAAAAAA`,
+  code: SEEDED_CODE,
+  validationUrl: validation(SEEDED_CODE),
   storagePath: null,
   status: "rendering",
   renderingStartedAt: CERTIFICATE_NOW,
@@ -42,8 +50,11 @@ const seeded = (overrides: Partial<Certificate>): Certificate => ({
   ...overrides,
 });
 
-const worldWith = async (rows: readonly Certificate[]) => {
-  const world = await certificateWorld();
+const worldWith = async (
+  rows: readonly Certificate[],
+  options: { registeredName?: string } = {},
+) => {
+  const world = await certificateWorld(options);
   const { MemoryCertificates } = await import(
     "../../_shared/adapters/memory/certificates.ts"
   );
@@ -57,7 +68,7 @@ const worldWith = async (rows: readonly Certificate[]) => {
 
 const code = (error: unknown) => error instanceof DomainError ? error.code : "";
 
-Deno.test("a new claim renders from the event template, stores the PDF, emails it and reports issued", async () => {
+Deno.test("a new claim renders the registered name, stores the PDF, emails it and reports only issued", async () => {
   const world = await certificateWorld();
   const outcome = await issueCertificate(
     input(),
@@ -65,17 +76,12 @@ Deno.test("a new claim renders from the event template, stores the PDF, emails i
     CERTIFICATE_NOW,
   );
 
-  assertEquals(outcome, {
-    status: "issued",
-    code: CODE,
-    validationUrl: `${SITE}/validar-certificado.html?code=${CODE}`,
-    certificateUrl: `${API}/functions/v1/download-certificate?code=${CODE}`,
-  });
+  assertEquals(outcome, { status: "issued" });
   assertEquals(world.renderer.renders, [{
     templateBytes: TEMPLATE_BYTES,
     name: PERSON_NAME,
     code: CODE,
-    validationUrl: `${SITE}/validar-certificado.html?code=${CODE}`,
+    validationUrl: validation(CODE),
   }]);
   assertEquals([...world.files.files.keys()].sort(), [
     PDF_PATH,
@@ -98,13 +104,50 @@ Deno.test("a new claim renders from the event template, stores the PDF, emails i
   assertEquals(world.mailer.sent.length, 1);
   const [mail] = world.mailer.sent;
   assertEquals(mail.to.value, PERSON_EMAIL);
-  assertEquals(mail.idempotencyKey, `certificate/${CODE}`);
+  assertEquals(mail.idempotencyKey, attemptKey(CODE));
   assertEquals(mail.tags, [
     { name: "email_type", value: "certificate_delivery" },
     { name: "event", value: EVENT_CODE },
   ]);
   assertEquals(mail.html.includes(CODE), true);
-  assertEquals(mail.html.includes(outcome.certificateUrl ?? "missing"), true);
+  assertEquals(mail.html.includes(download(CODE)), true);
+});
+
+Deno.test("the printed name is the registered one with its whitespace normalized", async () => {
+  const world = await certificateWorld({
+    registeredName: "  Ana   María\tPérez ",
+  });
+  await issueCertificate(input(), world.dependencies, CERTIFICATE_NOW);
+  assertEquals(world.renderer.renders[0].name, PERSON_NAME);
+  assertEquals(world.certificates.all()[0].name, PERSON_NAME);
+});
+
+Deno.test("a registered name that cannot be printed stops the claim before any write", async () => {
+  for (const registeredName of ["Ana", "Ana  ", "A B"]) {
+    const world = await certificateWorld({ registeredName });
+    const error = await assertRejects(
+      () => issueCertificate(input(), world.dependencies, CERTIFICATE_NOW),
+      DomainError,
+      undefined,
+      registeredName,
+    );
+    assertEquals(code(error), "REGISTRATION_NAME_INCOMPLETE", registeredName);
+    assertEquals(world.certificates.all(), [], registeredName);
+    assertEquals(world.renderer.renders, [], registeredName);
+    assertEquals(world.mailer.sent, [], registeredName);
+  }
+
+  const retry = await worldWith([seeded({ status: "failed" })], {
+    registeredName: "Ana",
+  });
+  const before = retry.certificates.all();
+  const error = await assertRejects(
+    () => issueCertificate(input(), retry.dependencies, CERTIFICATE_NOW),
+    DomainError,
+  );
+  assertEquals(code(error), "REGISTRATION_NAME_INCOMPLETE");
+  assertEquals(retry.certificates.all(), before);
+  assertEquals(retry.renderer.renders, []);
 });
 
 Deno.test("an unknown or inactive event, and a missing prefix, stop the claim before any write", async () => {
@@ -145,32 +188,102 @@ Deno.test("a person registered only to another event is not registered for this 
   assertEquals(world.mailer.sent, []);
 });
 
-Deno.test("uploaded and emailed rows answer already_issued without rendering, uploading or emailing", async () => {
+Deno.test("uploaded and emailed rows are emailed again with their stored name, without rendering, and answer already_issued", async () => {
   for (const status of ["uploaded", "emailed"] as const) {
     const world = await worldWith([
       seeded({ status, storagePath: "Root/x.pdf" }),
     ]);
-    const before = world.certificates.all();
     const outcome = await issueCertificate(
       input(),
       world.dependencies,
       CERTIFICATE_NOW,
     );
-    assertEquals(outcome, {
-      status: "already_issued",
-      code: "ECCIA-UT1-AAAAAAAA",
-      validationUrl: `${SITE}/validar-certificado.html?code=ECCIA-UT1-AAAAAAAA`,
-      certificateUrl:
-        `${API}/functions/v1/download-certificate?code=ECCIA-UT1-AAAAAAAA`,
-    });
-    assertEquals(world.certificates.all(), before);
-    assertEquals(world.renderer.renders, []);
-    assertEquals(world.mailer.sent, []);
-    assertEquals(world.files.files.size, 1);
+    assertEquals(outcome, { status: "already_issued" }, status);
+    assertEquals(world.renderer.renders, [], status);
+    assertEquals(world.files.files.size, 1, status);
+    assertEquals(world.mailer.sent.length, 1, status);
+    const [mail] = world.mailer.sent;
+    assertEquals(mail.to.value, PERSON_EMAIL, status);
+    assertEquals(mail.idempotencyKey, attemptKey(SEEDED_CODE), status);
+    assertEquals(mail.html.includes("Seeded Name"), true, status);
+    assertEquals(mail.html.includes(download(SEEDED_CODE)), true, status);
+    const [row] = world.certificates.all();
+    assertEquals([row.status, row.attempts], ["emailed", 1], status);
   }
 });
 
-Deno.test("an external certificate answers already_issued with no download link and is never touched", async () => {
+Deno.test("an issued certificate is emailed again even when the registered name could not be printed today", async () => {
+  const world = await worldWith(
+    [seeded({ status: "emailed", storagePath: "Root/x.pdf" })],
+    { registeredName: "Ana" },
+  );
+  const outcome = await issueCertificate(
+    input(),
+    world.dependencies,
+    CERTIFICATE_NOW,
+  );
+  assertEquals(outcome, { status: "already_issued" });
+  assertEquals(world.mailer.sent.length, 1);
+});
+
+Deno.test("a failed resend reports issued_email_delayed and records why on the row, except on an external one", async () => {
+  const undelivered = await worldWith([
+    seeded({ status: "uploaded", storagePath: "Root/x.pdf" }),
+  ]);
+  undelivered.mailer.failNext(new DomainError("MAIL_DELIVERY_FAILED"));
+  assertEquals(
+    await issueCertificate(input(), undelivered.dependencies, CERTIFICATE_NOW),
+    { status: "issued_email_delayed" },
+  );
+  const [pending] = undelivered.certificates.all();
+  assertEquals([pending.status, pending.error], [
+    "uploaded",
+    "MAIL_DELIVERY_FAILED",
+  ]);
+
+  // A delivered row keeps its status but carries the reason, so a resend that
+  // keeps failing leaves a trace operators can query.
+  const delivered = await worldWith([
+    seeded({ status: "emailed", storagePath: "Root/x.pdf" }),
+  ]);
+  delivered.mailer.failNext(new DomainError("MAIL_DELIVERY_FAILED"));
+  assertEquals(
+    await issueCertificate(input(), delivered.dependencies, CERTIFICATE_NOW),
+    { status: "issued_email_delayed" },
+  );
+  const [kept] = delivered.certificates.all();
+  assertEquals([kept.status, kept.error], ["emailed", "MAIL_DELIVERY_FAILED"]);
+
+  const external = await worldWith([seeded({ status: "external" })]);
+  const before = external.certificates.all();
+  external.mailer.failNext(new DomainError("MAIL_DELIVERY_FAILED"));
+  assertEquals(
+    await issueCertificate(input(), external.dependencies, CERTIFICATE_NOW),
+    { status: "issued_email_delayed" },
+  );
+  assertEquals(external.certificates.all(), before);
+});
+
+Deno.test("a successful resend clears the reason a previous send left", async () => {
+  for (const status of ["uploaded", "emailed"] as const) {
+    const world = await worldWith([
+      seeded({
+        status,
+        storagePath: "Root/x.pdf",
+        error: "MAIL_DELIVERY_FAILED",
+      }),
+    ]);
+    assertEquals(
+      await issueCertificate(input(), world.dependencies, CERTIFICATE_NOW),
+      { status: "already_issued" },
+      status,
+    );
+    const [row] = world.certificates.all();
+    assertEquals([row.status, row.error], ["emailed", null], status);
+  }
+});
+
+Deno.test("an external certificate is emailed with its validation link only and is never touched", async () => {
   const world = await worldWith([seeded({ status: "external" })]);
   const before = world.certificates.all();
   const outcome = await issueCertificate(
@@ -178,18 +291,16 @@ Deno.test("an external certificate answers already_issued with no download link 
     world.dependencies,
     CERTIFICATE_NOW,
   );
-  assertEquals(outcome, {
-    status: "already_issued",
-    code: "ECCIA-UT1-AAAAAAAA",
-    validationUrl: `${SITE}/validar-certificado.html?code=ECCIA-UT1-AAAAAAAA`,
-    certificateUrl: null,
-  });
+  assertEquals(outcome, { status: "already_issued" });
   assertEquals(world.certificates.all(), before);
   assertEquals(world.renderer.renders, []);
-  assertEquals(world.mailer.sent, []);
+  assertEquals(world.mailer.sent.length, 1);
+  const [mail] = world.mailer.sent;
+  assertEquals(mail.html.includes(validation(SEEDED_CODE)), true);
+  assertEquals(mail.html.includes("download-certificate"), false);
 });
 
-Deno.test("a recent rendering row answers pending without a second render", async () => {
+Deno.test("a recent rendering row answers pending without a second render or an email", async () => {
   const world = await worldWith([
     seeded({
       status: "rendering",
@@ -202,18 +313,13 @@ Deno.test("a recent rendering row answers pending without a second render", asyn
     world.dependencies,
     CERTIFICATE_NOW,
   );
-  assertEquals(outcome.status, "pending");
-  assertEquals(outcome.code, "ECCIA-UT1-AAAAAAAA");
-  assertEquals(
-    outcome.certificateUrl,
-    `${API}/functions/v1/download-certificate?code=ECCIA-UT1-AAAAAAAA`,
-  );
+  assertEquals(outcome, { status: "pending" });
   assertEquals(world.certificates.all(), before);
   assertEquals(world.renderer.renders, []);
   assertEquals(world.mailer.sent, []);
 });
 
-Deno.test("a rendering row older than two minutes is retried under its own code", async () => {
+Deno.test("a rendering row older than two minutes is retried under its own code with the registered name", async () => {
   const world = await worldWith([
     seeded({
       status: "rendering",
@@ -225,18 +331,17 @@ Deno.test("a rendering row older than two minutes is retried under its own code"
     world.dependencies,
     CERTIFICATE_NOW,
   );
-  assertEquals(outcome.status, "issued");
-  assertEquals(outcome.code, "ECCIA-UT1-AAAAAAAA");
+  assertEquals(outcome, { status: "issued" });
   const [row] = world.certificates.all();
   assertEquals(row.status, "emailed");
+  assertEquals(row.code, SEEDED_CODE);
   assertEquals(row.attempts, 2);
   assertEquals(row.name, PERSON_NAME);
   assertEquals(world.renderer.renders.length, 1);
+  assertEquals(world.renderer.renders[0].name, PERSON_NAME);
   assertEquals(world.mailer.sent.length, 1);
   assertEquals(
-    world.files.files.has(
-      `certificados/${EVENT_CODE}/2026/ECCIA-UT1-AAAAAAAA.pdf`,
-    ),
+    world.files.files.has(`certificados/${EVENT_CODE}/2026/${SEEDED_CODE}.pdf`),
     true,
   );
 });
@@ -250,7 +355,7 @@ Deno.test("a failed row is retried and its error is cleared", async () => {
     world.dependencies,
     CERTIFICATE_NOW,
   );
-  assertEquals(outcome.status, "issued");
+  assertEquals(outcome, { status: "issued" });
   const [row] = world.certificates.all();
   assertEquals([row.status, row.attempts, row.error], ["emailed", 2, null]);
 });
@@ -262,13 +367,12 @@ Deno.test("two simultaneous claims render once: the loser sees the winner's row 
     issueCertificate(input(), world.dependencies, CERTIFICATE_NOW),
   ]);
   assertEquals([first.status, second.status].sort(), ["issued", "pending"]);
-  assertEquals(first.code, second.code);
   assertEquals(world.certificates.all().length, 1);
   assertEquals(world.renderer.renders.length, 1);
   assertEquals(world.mailer.sent.length, 1);
 });
 
-Deno.test("an insert conflict recovers the existing row instead of failing", async () => {
+Deno.test("an insert conflict recovers the existing row and emails it again instead of failing", async () => {
   const world = await worldWith([
     seeded({ status: "uploaded", storagePath: "Root/x.pdf" }),
   ]);
@@ -281,11 +385,11 @@ Deno.test("an insert conflict recovers the existing row instead of failing", asy
     { ...world.dependencies, certificates: racing },
     CERTIFICATE_NOW,
   );
-  assertEquals(outcome.status, "already_issued");
-  assertEquals(outcome.code, "ECCIA-UT1-AAAAAAAA");
+  assertEquals(outcome, { status: "already_issued" });
   assertEquals(world.certificates.all().length, 1);
+  assertEquals(world.certificates.all()[0].code, SEEDED_CODE);
   assertEquals(world.renderer.renders, []);
-  assertEquals(world.mailer.sent, []);
+  assertEquals(world.mailer.sent.length, 1);
 });
 
 Deno.test("a lost restart race answers pending from the winner's row", async () => {
@@ -302,7 +406,7 @@ Deno.test("a lost restart race answers pending from the winner's row", async () 
     { ...world.dependencies, certificates: losing },
     CERTIFICATE_NOW,
   );
-  assertEquals(outcome.status, "pending");
+  assertEquals(outcome, { status: "pending" });
   assertEquals(world.renderer.renders, []);
   assertEquals(world.mailer.sent, []);
 });
@@ -368,7 +472,7 @@ Deno.test("a row that cannot record the upload deletes the stored PDF and ends f
   assertEquals(world.mailer.sent, []);
 });
 
-Deno.test("a mail failure after the upload keeps the certificate valid and reports issued_email_delayed", async () => {
+Deno.test("a mail failure after the upload keeps the certificate valid, and the next claim delivers it", async () => {
   const world = await certificateWorld();
   world.mailer.failNext(new DomainError("MAIL_DELIVERY_FAILED"));
   const outcome = await issueCertificate(
@@ -376,26 +480,20 @@ Deno.test("a mail failure after the upload keeps the certificate valid and repor
     world.dependencies,
     CERTIFICATE_NOW,
   );
-  assertEquals(outcome, {
-    status: "issued_email_delayed",
-    code: CODE,
-    validationUrl: `${SITE}/validar-certificado.html?code=${CODE}`,
-    certificateUrl: `${API}/functions/v1/download-certificate?code=${CODE}`,
-  });
+  assertEquals(outcome, { status: "issued_email_delayed" });
   const [row] = world.certificates.all();
   assertEquals(row.status, "uploaded");
   assertEquals(row.error, "MAIL_DELIVERY_FAILED");
   assertEquals(row.storagePath, `${STORAGE_ROOT}/${PDF_PATH}`);
   assertEquals(world.files.files.has(PDF_PATH), true);
 
-  const again = await issueCertificate(
-    input(),
-    world.dependencies,
-    CERTIFICATE_NOW,
-  );
-  assertEquals(again.status, "already_issued");
+  const later = new Date(CERTIFICATE_NOW.getTime() + 600_000);
+  const again = await issueCertificate(input(), world.dependencies, later);
+  assertEquals(again, { status: "already_issued" });
   assertEquals(world.renderer.renders.length, 1);
-  assertEquals(world.mailer.sent, []);
+  assertEquals(world.mailer.sent.length, 1);
+  assertEquals(world.mailer.sent[0].idempotencyKey, attemptKey(CODE, later));
+  assertEquals(world.certificates.all()[0].status, "emailed");
 });
 
 Deno.test("the issuance year in the path is the year the claim is made", async () => {
@@ -420,7 +518,10 @@ Deno.test("claims are looked up by email and event, never by email alone", async
     world.dependencies,
     CERTIFICATE_NOW,
   );
-  assertEquals(outcome.status, "issued");
-  assertEquals(outcome.code, CODE);
+  assertEquals(outcome, { status: "issued" });
   assertEquals(world.certificates.all().length, 2);
+  assertEquals(
+    world.certificates.all().some((row) => row.code === CODE),
+    true,
+  );
 });

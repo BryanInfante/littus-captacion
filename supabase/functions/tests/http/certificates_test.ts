@@ -2,6 +2,7 @@ import { assertEquals } from "../dev_deps.ts";
 import { createHandler } from "../../certificates/index.ts";
 import { createLogger, type LogEntry } from "../../_shared/log.ts";
 import { DomainError } from "../../_shared/domain/errors.ts";
+import type { Certificate } from "../../_shared/domain/certificate.ts";
 import { MemoryHumanChallenge } from "../../_shared/adapters/memory/humanChallenge.ts";
 import { MemoryRequestLimits } from "../../_shared/adapters/memory/requestLimits.ts";
 import type { HumanChallenge } from "../../_shared/ports/humanChallenge.ts";
@@ -22,7 +23,6 @@ const ROUTE = "https://edge.example.invalid/functions/v1/certificates/claims";
 const CODE = "ECCIA-UT1-0A1B2C3D";
 const validBody = {
   event_code: EVENT_CODE,
-  nombre_completo: `  ${PERSON_NAME.replace(" ", "   ")} `,
   correo: ` ${PERSON_EMAIL.toUpperCase()} `,
   challenge_token: "private-challenge-token",
 };
@@ -64,20 +64,36 @@ const setup = async (options: {
   return { world, handler, entries };
 };
 
-Deno.test("a valid claim answers 200 with the frozen response body and CORS for the public site", async () => {
+Deno.test("a valid claim answers 200 with only its status and CORS for the public site", async () => {
   const { handler, world } = await setup();
   const response = await handler(post());
   assertEquals(response.status, 200);
-  assertEquals(await response.json(), {
-    status: "issued",
-    codigo_certificado: CODE,
-    validation_url: `${SITE}/validar-certificado.html?code=${CODE}`,
-    certificate_url: `${API}/functions/v1/download-certificate?code=${CODE}`,
-  });
+  const text = await response.text();
+  assertEquals(JSON.parse(text), { status: "issued" });
+  // download-certificate serves the PDF by code alone: the claimant must never
+  // learn the code, so the certificate reaches only the registered inbox.
+  assertEquals(text.includes(CODE), false);
   assertEquals(response.headers.get("access-control-allow-origin"), ORIGIN);
   assertEquals(response.headers.get("x-request-id"), "request-fixture-001");
   assertEquals(world.certificates.all()[0].name, PERSON_NAME);
   assertEquals(world.certificates.all()[0].email, PERSON_EMAIL);
+  assertEquals(world.mailer.sent[0].to.value, PERSON_EMAIL);
+  assertEquals(
+    world.mailer.sent[0].html.includes(
+      `${API}/functions/v1/download-certificate?code=${CODE}`,
+    ),
+    true,
+  );
+});
+
+Deno.test("a name sent by the claimant is ignored: the registered name is printed", async () => {
+  const { handler, world } = await setup();
+  const response = await handler(
+    post({ ...validBody, nombre_completo: "Impostor Name" }),
+  );
+  assertEquals(await response.json(), { status: "issued" });
+  assertEquals(world.certificates.all()[0].name, PERSON_NAME);
+  assertEquals(world.renderer.renders[0].name, PERSON_NAME);
 });
 
 Deno.test("both runtime paths reach the claim route", async () => {
@@ -92,7 +108,7 @@ Deno.test("both runtime paths reach the claim route", async () => {
   }
 });
 
-Deno.test("an external certificate is reported with a null certificate_url", async () => {
+Deno.test("an external certificate is reported as already_issued without its code", async () => {
   const { handler, world } = await setup();
   world.certificates.seed({
     id: "external-1",
@@ -110,12 +126,10 @@ Deno.test("an external certificate is reported with a null certificate_url", asy
   });
   const response = await handler(post());
   assertEquals(response.status, 200);
-  assertEquals(await response.json(), {
-    status: "already_issued",
-    codigo_certificado: "ECCIA-UT1-EEEEEEEE",
-    validation_url: `${SITE}/validar-certificado.html?code=ECCIA-UT1-EEEEEEEE`,
-    certificate_url: null,
-  });
+  const text = await response.text();
+  assertEquals(JSON.parse(text), { status: "already_issued" });
+  assertEquals(text.includes("ECCIA-UT1-EEEEEEEE"), false);
+  assertEquals(world.mailer.sent.length, 1);
 });
 
 Deno.test("a delayed email is a 200 with issued_email_delayed", async () => {
@@ -179,9 +193,6 @@ Deno.test("invalid input is INVALID_INPUT before the challenge or any limit is t
       {},
       { ...validBody, event_code: "x" },
       { ...validBody, event_code: 42 },
-      { ...validBody, nombre_completo: "Ana" },
-      { ...validBody, nombre_completo: "Anamaria" },
-      { ...validBody, nombre_completo: 7 },
       { ...validBody, correo: "not-an-email" },
       { ...validBody, correo: 5 },
       { ...validBody, challenge_token: "" },
@@ -206,7 +217,7 @@ Deno.test("invalid input is INVALID_INPUT before the challenge or any limit is t
 Deno.test("an oversized body is PAYLOAD_TOO_LARGE", async () => {
   const { handler } = await setup();
   const response = await handler(
-    post({ ...validBody, nombre_completo: "a b".repeat(10_000) }),
+    post({ ...validBody, padding: "a b".repeat(10_000) }),
   );
   assertEquals([response.status, (await response.json()).error], [
     413,
@@ -227,6 +238,11 @@ Deno.test("domain failures map to the single error table, never echoing input", 
       setup({
         world: { event: certificateEvent({ certificatePrefix: null }) },
       }),
+      409,
+    ],
+    [
+      "REGISTRATION_NAME_INCOMPLETE",
+      setup({ world: { registeredName: "Ana" } }),
       409,
     ],
     [
@@ -324,4 +340,85 @@ Deno.test("a successful claim logs only status and method", async () => {
     status: 200,
     method: "POST",
   }]);
+});
+
+const claimRow = (
+  status: Certificate["status"],
+  overrides: Partial<Certificate> = {},
+): Certificate => ({
+  id: `row-${status}`,
+  eventCode: EVENT_CODE,
+  email: PERSON_EMAIL,
+  name: "Stored Name",
+  registrationId: null,
+  code: "ECCIA-UT1-BBBBBBBB",
+  validationUrl: null,
+  storagePath: status === "uploaded" || status === "emailed"
+    ? "Root/x.pdf"
+    : null,
+  status,
+  renderingStartedAt: status === "rendering" ? CERTIFICATE_NOW : null,
+  attempts: 1,
+  error: null,
+  ...overrides,
+});
+
+Deno.test("in every row state the body is only the status and a claimant's name reaches nothing", async (t) => {
+  const stale = new Date(CERTIFICATE_NOW.getTime() - 121_000);
+  const rows: [string, Certificate | null][] = [
+    ["no row", null],
+    ["uploaded", claimRow("uploaded")],
+    ["emailed", claimRow("emailed")],
+    ["external", claimRow("external")],
+    ["recent rendering", claimRow("rendering")],
+    ["stale rendering", claimRow("rendering", { renderingStartedAt: stale })],
+    ["failed", claimRow("failed")],
+    ["uploaded without a code", claimRow("uploaded", { code: null })],
+  ];
+  for (const [label, row] of rows) {
+    await t.step(label, async () => {
+      const { handler, world } = await setup();
+      if (row !== null) world.certificates.seed(row);
+      const response = await handler(
+        post({ ...validBody, nombre_completo: "Evil Name", name: "Evil Name" }),
+      );
+      assertEquals(response.status, 200);
+      const text = await response.text();
+      assertEquals(Object.keys(JSON.parse(text)), ["status"]);
+      assertEquals(/ECCIA-UT1|download|validar|http/i.test(text), false);
+      for (const render of world.renderer.renders) {
+        assertEquals(render.name, PERSON_NAME);
+      }
+      for (const stored of world.certificates.all()) {
+        assertEquals(stored.name.includes("Evil"), false);
+      }
+      for (const mail of world.mailer.sent) {
+        assertEquals(mail.html.includes("Evil"), false);
+      }
+    });
+  }
+});
+
+Deno.test("a registered name that cannot be printed blocks only what would be rendered", async (t) => {
+  const cases: [string, Certificate | null, number, unknown][] = [
+    ["no row", null, 409, { error: "REGISTRATION_NAME_INCOMPLETE" }],
+    ["emailed", claimRow("emailed"), 200, { status: "already_issued" }],
+    ["failed", claimRow("failed"), 409, {
+      error: "REGISTRATION_NAME_INCOMPLETE",
+    }],
+    ["recent rendering", claimRow("rendering"), 200, { status: "pending" }],
+  ];
+  for (const [label, row, status, body] of cases) {
+    await t.step(label, async () => {
+      const { handler, world } = await setup({
+        world: { registeredName: "Ana" },
+      });
+      if (row !== null) world.certificates.seed(row);
+      const before = world.certificates.all();
+      const response = await handler(post());
+      assertEquals([response.status, await response.json()], [status, body]);
+      assertEquals(world.renderer.renders, []);
+      if (status === 409) assertEquals(world.certificates.all(), before);
+    });
+  }
 });

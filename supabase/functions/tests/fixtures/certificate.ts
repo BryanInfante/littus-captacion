@@ -45,6 +45,8 @@ export const sequentialRandom = (): (length: number) => Uint8Array => {
 export const certificateWorld = async (options: {
   event?: Event | null;
   registered?: boolean;
+  // The name the person registered with: it is the one printed.
+  registeredName?: string;
   template?: boolean;
 } = {}) => {
   const event = options.event === undefined
@@ -60,7 +62,7 @@ export const certificateWorld = async (options: {
   const registration = options.registered === false ? null : await registrations
     .create({
       eventCode: EVENT_CODE,
-      name: "Registered Name",
+      name: options.registeredName ?? PERSON_NAME,
       email: Email.parse(PERSON_EMAIL),
       marketingConsent: false,
     });
