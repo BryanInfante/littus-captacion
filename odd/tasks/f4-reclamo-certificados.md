@@ -102,7 +102,7 @@ Plan maestro: F4 de `PLAN-FUNNEL.md` (FN-04-01, FN-04-02 y parte de FN-05-01).
 | T1 | S2-S9, S11  | delegada (escritor backend, en paralelo)  | hecho  | `6dea33d` |
 | T2 | S1, S2, S10 | delegada (escritor frontend, en paralelo) | hecho  | `96575f1` |
 | T3 | S1-S11      | en línea: costura, `deno.json`, docs      | hecho  | `af88285` |
-| T4 | S2, S3, S5, S9, S10 | en línea: una sola unidad de comportamiento (L11) | en curso | |
+| T4 | S2, S3, S5, S9, S10 | en línea: una sola unidad de comportamiento (L11) | hecho | `1342b7b` + pruebas |
 
 Disparador de la delegación: dos unidades independientes, con superficies
 disjuntas y unidas solo por el contrato S2, de varios cientos de líneas cada
@@ -196,3 +196,19 @@ implementar), FN-04-05 (certificado de curso) y FN-04-06.
   llamador). Un `already_issued` que sale de perder una carrera de reinicio no
   envía nada: el ganador entrega el correo. Riesgo: ítems 2 y 3; corresponde
   verificador independiente.
+- L13 (2026-12-05): verificador independiente sobre `1342b7b`: S1-S11 PASS,
+  sin bloqueantes; sus sondas pasan a `tests/http/certificates_test.ts` (cada
+  estado de fila devuelve solo `status` y un nombre enviado no llega al render,
+  a la fila ni al correo; un nombre inscrito incompleto bloquea solo lo que se
+  renderizaría). Revisión nativa de `1342b7b` concedida por el usuario,
+  aprobada y acusada (`review-f4d5992f2d75dcf6`, cuatro lentes); el rango
+  acumulado de la rama excedía el presupuesto de contexto y no creó
+  autoridad. Avisos no bloqueantes, como trabajo posterior: un reenvío
+  fallido de una fila `emailed` o `external` no deja rastro (sin
+  `certificate_error` ni log) y el comentario del `catch` de `deliver` no
+  aplica a `external` (R2-001, R4); la clave por intento ya no deduplica
+  reintentos de red (R4, consecuencia aceptada de L11); cada reenvío
+  sobrescribe el id y la fecha del primer envío (R4). `markEmailed` sobre
+  una fila `emailed` funciona en Supabase: `update` filtra solo por `id` y
+  ninguna migración restringe la transición (lectura de código; `test:db` sin
+  ejecutar).

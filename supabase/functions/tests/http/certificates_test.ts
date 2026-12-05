@@ -2,6 +2,7 @@ import { assertEquals } from "../dev_deps.ts";
 import { createHandler } from "../../certificates/index.ts";
 import { createLogger, type LogEntry } from "../../_shared/log.ts";
 import { DomainError } from "../../_shared/domain/errors.ts";
+import type { Certificate } from "../../_shared/domain/certificate.ts";
 import { MemoryHumanChallenge } from "../../_shared/adapters/memory/humanChallenge.ts";
 import { MemoryRequestLimits } from "../../_shared/adapters/memory/requestLimits.ts";
 import type { HumanChallenge } from "../../_shared/ports/humanChallenge.ts";
@@ -339,4 +340,85 @@ Deno.test("a successful claim logs only status and method", async () => {
     status: 200,
     method: "POST",
   }]);
+});
+
+const claimRow = (
+  status: Certificate["status"],
+  overrides: Partial<Certificate> = {},
+): Certificate => ({
+  id: `row-${status}`,
+  eventCode: EVENT_CODE,
+  email: PERSON_EMAIL,
+  name: "Stored Name",
+  registrationId: null,
+  code: "ECCIA-UT1-BBBBBBBB",
+  validationUrl: null,
+  storagePath: status === "uploaded" || status === "emailed"
+    ? "Root/x.pdf"
+    : null,
+  status,
+  renderingStartedAt: status === "rendering" ? CERTIFICATE_NOW : null,
+  attempts: 1,
+  error: null,
+  ...overrides,
+});
+
+Deno.test("in every row state the body is only the status and a claimant's name reaches nothing", async (t) => {
+  const stale = new Date(CERTIFICATE_NOW.getTime() - 121_000);
+  const rows: [string, Certificate | null][] = [
+    ["no row", null],
+    ["uploaded", claimRow("uploaded")],
+    ["emailed", claimRow("emailed")],
+    ["external", claimRow("external")],
+    ["recent rendering", claimRow("rendering")],
+    ["stale rendering", claimRow("rendering", { renderingStartedAt: stale })],
+    ["failed", claimRow("failed")],
+    ["uploaded without a code", claimRow("uploaded", { code: null })],
+  ];
+  for (const [label, row] of rows) {
+    await t.step(label, async () => {
+      const { handler, world } = await setup();
+      if (row !== null) world.certificates.seed(row);
+      const response = await handler(
+        post({ ...validBody, nombre_completo: "Evil Name", name: "Evil Name" }),
+      );
+      assertEquals(response.status, 200);
+      const text = await response.text();
+      assertEquals(Object.keys(JSON.parse(text)), ["status"]);
+      assertEquals(/ECCIA-UT1|download|validar|http/i.test(text), false);
+      for (const render of world.renderer.renders) {
+        assertEquals(render.name, PERSON_NAME);
+      }
+      for (const stored of world.certificates.all()) {
+        assertEquals(stored.name.includes("Evil"), false);
+      }
+      for (const mail of world.mailer.sent) {
+        assertEquals(mail.html.includes("Evil"), false);
+      }
+    });
+  }
+});
+
+Deno.test("a registered name that cannot be printed blocks only what would be rendered", async (t) => {
+  const cases: [string, Certificate | null, number, unknown][] = [
+    ["no row", null, 409, { error: "REGISTRATION_NAME_INCOMPLETE" }],
+    ["emailed", claimRow("emailed"), 200, { status: "already_issued" }],
+    ["failed", claimRow("failed"), 409, {
+      error: "REGISTRATION_NAME_INCOMPLETE",
+    }],
+    ["recent rendering", claimRow("rendering"), 200, { status: "pending" }],
+  ];
+  for (const [label, row, status, body] of cases) {
+    await t.step(label, async () => {
+      const { handler, world } = await setup({
+        world: { registeredName: "Ana" },
+      });
+      if (row !== null) world.certificates.seed(row);
+      const before = world.certificates.all();
+      const response = await handler(post());
+      assertEquals([response.status, await response.json()], [status, body]);
+      assertEquals(world.renderer.renders, []);
+      if (status === 409) assertEquals(world.certificates.all(), before);
+    });
+  }
 });
