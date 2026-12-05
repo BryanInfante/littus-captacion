@@ -78,8 +78,9 @@ Plan maestro: F4 de `PLAN-FUNNEL.md` (FN-04-01, FN-04-02 y parte de FN-05-01).
   intento en ms>` (cada reclamo es un envío distinto, L11). Si el envío falla
   después de subir el PDF, el certificado queda `uploaded` (válido y
   descargable), se anota el motivo en `certificate_error` y la respuesta es
-  `issued_email_delayed`. Un reenvío que funciona pasa `uploaded` a `emailed`;
-  un reenvío fallido de una fila `emailed` o `external` no la toca. Un
+  `issued_email_delayed`. Un reenvío que funciona pasa `uploaded` a `emailed`
+  y limpia el motivo; un reenvío fallido de una fila `emailed` anota el motivo
+  sin cambiar su estado (L15); una fila `external` nunca se toca. Un
   certificado `external` no tiene PDF: su correo lleva solo el botón de
   validación. Snapshot por evento.
 - **S10. Página de reclamo**: lee `?evento=`, muestra el título del catálogo
@@ -221,3 +222,19 @@ implementar), FN-04-05 (certificado de curso) y FN-04-06.
   menos #39 piden `size:exception`: ningún corte cohesivo baja de 400. Cada
   corte pasó `deno task check` por separado. Usuario: "solo evalúa commits
   peligrosos, no todo".
+- L15 (2026-12-05, usuario): "si es de riesgo, si... revísalo, sino no y
+  continúa con los pendientes". `d87cc7e` evaluado `high` (retira una función
+  desplegada, endpoint anónimo, workflow de despliegue): revisión nativa
+  concedida, aprobada y acusada (`review-a6662c275c0c8e59`). Avisos: R1-001 la
+  función `issue-certificate` desplegada sigue viva sin Turnstile ni límites
+  hasta que el usuario la borre con la CLI (paso del usuario, prioritario);
+  R1-002 la IP sale del primer valor de `x-forwarded-for` (lógica compartida
+  con la inscripción, preexistente; pendiente); R2-001 comentario de
+  `config.toml` corregido; R3-001 y R3-002 no aplican al árbol final (el
+  llamador llega en #43 y `public/certificados.js` ya no se publica).
+  Pendientes de la revisión de `1342b7b`: un reenvío fallido de una fila
+  `emailed` ahora anota `certificate_error` y un envío exitoso lo limpia
+  (memoria y Supabase); comentario del `catch` corregido. Aceptados sin
+  cambio: la clave por intento (consecuencia de L11) y que cada reenvío
+  registre el último envío. `deno task test:db` 24 en verde con la regla nueva
+  del contrato. `PLAN-FUNNEL.md`: FN-04-01, FN-04-02 y FN-05-01 actualizados.

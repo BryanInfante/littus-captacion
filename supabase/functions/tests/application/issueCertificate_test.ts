@@ -226,7 +226,7 @@ Deno.test("an issued certificate is emailed again even when the registered name 
   assertEquals(world.mailer.sent.length, 1);
 });
 
-Deno.test("a failed resend reports issued_email_delayed, keeps an undelivered row's reason and leaves a delivered row as it was", async () => {
+Deno.test("a failed resend reports issued_email_delayed and records why on the row, except on an external one", async () => {
   const undelivered = await worldWith([
     seeded({ status: "uploaded", storagePath: "Root/x.pdf" }),
   ]);
@@ -241,18 +241,45 @@ Deno.test("a failed resend reports issued_email_delayed, keeps an undelivered ro
     "MAIL_DELIVERY_FAILED",
   ]);
 
-  for (const status of ["emailed", "external"] as const) {
+  // A delivered row keeps its status but carries the reason, so a resend that
+  // keeps failing leaves a trace operators can query.
+  const delivered = await worldWith([
+    seeded({ status: "emailed", storagePath: "Root/x.pdf" }),
+  ]);
+  delivered.mailer.failNext(new DomainError("MAIL_DELIVERY_FAILED"));
+  assertEquals(
+    await issueCertificate(input(), delivered.dependencies, CERTIFICATE_NOW),
+    { status: "issued_email_delayed" },
+  );
+  const [kept] = delivered.certificates.all();
+  assertEquals([kept.status, kept.error], ["emailed", "MAIL_DELIVERY_FAILED"]);
+
+  const external = await worldWith([seeded({ status: "external" })]);
+  const before = external.certificates.all();
+  external.mailer.failNext(new DomainError("MAIL_DELIVERY_FAILED"));
+  assertEquals(
+    await issueCertificate(input(), external.dependencies, CERTIFICATE_NOW),
+    { status: "issued_email_delayed" },
+  );
+  assertEquals(external.certificates.all(), before);
+});
+
+Deno.test("a successful resend clears the reason a previous send left", async () => {
+  for (const status of ["uploaded", "emailed"] as const) {
     const world = await worldWith([
-      seeded({ status, storagePath: "Root/x.pdf" }),
+      seeded({
+        status,
+        storagePath: "Root/x.pdf",
+        error: "MAIL_DELIVERY_FAILED",
+      }),
     ]);
-    const before = world.certificates.all();
-    world.mailer.failNext(new DomainError("MAIL_DELIVERY_FAILED"));
     assertEquals(
       await issueCertificate(input(), world.dependencies, CERTIFICATE_NOW),
-      { status: "issued_email_delayed" },
+      { status: "already_issued" },
       status,
     );
-    assertEquals(world.certificates.all(), before, status);
+    const [row] = world.certificates.all();
+    assertEquals([row.status, row.error], ["emailed", null], status);
   }
 });
 

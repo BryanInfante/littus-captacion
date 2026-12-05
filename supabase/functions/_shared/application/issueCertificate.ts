@@ -64,8 +64,9 @@ const deliveryKey = (code: string, at: Date): string =>
   `certificate/${code}/${at.getTime()}`;
 
 // Emails an existing certificate to the registered address with the name
-// stored on its row. Only a row never delivered records why a send failed; a
-// delivered or external row keeps the state it already had.
+// stored on its row. A failed send records why on the row without changing its
+// status, so a resend that keeps failing leaves a trace; an external row is
+// never modified.
 const deliver = async (
   certificate: Certificate,
   input: IssueCertificateInput,
@@ -103,8 +104,8 @@ const deliver = async (
       ],
     }));
   } catch {
-    // The PDF is stored and valid: the next claim sends it again.
-    if (certificate.status === "uploaded") {
+    // The certificate stays valid; the next claim sends it again.
+    if (certificate.status !== "external") {
       await certificates.markEmailDelayed(certificate.id, MAIL_FAILED);
     }
     return { status: "issued_email_delayed" };

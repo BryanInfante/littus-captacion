@@ -234,10 +234,25 @@ for (const adapter of ["memory", "supabase"] as const) {
             emailId: "email-1",
             at: LATER,
           });
-          assertEquals(
-            (await certificates.find(email, eventCode))?.status,
-            "emailed",
+          const emailed = await certificates.find(email, eventCode);
+          assertEquals([emailed?.status, emailed?.error], ["emailed", null]);
+          // A failed resend of a delivered row keeps its status and records
+          // why; the next successful send clears it again.
+          await certificates.markEmailDelayed(
+            created.id,
+            "MAIL_DELIVERY_FAILED",
           );
+          const resendFailed = await certificates.find(email, eventCode);
+          assertEquals([resendFailed?.status, resendFailed?.error], [
+            "emailed",
+            "MAIL_DELIVERY_FAILED",
+          ]);
+          await certificates.markEmailed(created.id, {
+            emailId: "email-2",
+            at: LATER,
+          });
+          const resent = await certificates.find(email, eventCode);
+          assertEquals([resent?.status, resent?.error], ["emailed", null]);
         },
       );
       await t.step(
