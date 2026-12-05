@@ -76,6 +76,44 @@ medido. Mitigación: la primera tarea mide la construcción con
 ejecuta desde un script local de Deno (salida 2) como otro adaptador de entrada,
 sin duplicar lógica.
 
+## Resultado de PT-01 (2026-12-05)
+
+Límites de Supabase Edge Functions (documentación oficial,
+`supabase.com/docs/guides/functions/limits`): 2 s de CPU por worker, sin contar
+la E/S asíncrona, y 256 MB de memoria.
+
+Medición con Deno local (Windows), el constructor retirado sin cambios y las
+versiones fijadas en `deps.ts` (pdf-lib 1.17.1, fontkit 1.1.1). La CPU incluye
+la carga de módulos. Script fuera del repositorio; tres corridas por caso:
+
+| Caso                                                                                  | CPU (ms)    | Memoria (MB) | PDF    |
+| ------------------------------------------------------------------------------------- | ----------- | ------------ | ------ |
+| Logo de la marca actual (2918 × 1460 px, 1,2 MB) y firmas de prueba de 1250 × 1250 px | 2422 a 3172 | 153 a 176    | 3,3 MB |
+| Logo a 708 × 354 px y firmas a 640 × 213 px (300 ppp sobre el tamaño impreso)         | 1579 a 1765 | 117 a 120    | 641 KB |
+
+Desglose con el logo grande: carga de módulos unos 450 ms, fuentes unos 190 ms,
+incrustar el logo de 340 a 380 ms y guardar de 860 a 1100 ms (la compresión de
+los píxeles del logo). El estampado de un reclamo con el adaptador actual cuesta
+de 1000 a 1400 ms con cualquiera de las dos plantillas: pdf-lib no recomprime
+los flujos existentes. El tamaño de la plantilla solo cambia el tamaño del PDF
+entregado (3,3 MB frente a 650 KB).
+
+Conclusión: la salida 1 entra en el límite solo con imágenes del tamaño de
+impresión, y con poco margen (unos 250 ms; la medición local tiene una variación
+de unos 400 ms). Se sigue con la salida 1 con estas medidas:
+
+- **PT-D12.** El constructor rechaza imágenes que superen las dimensiones del
+  tamaño impreso a 300 ppp, con `TEMPLATE_IMAGE_TOO_LARGE` y el nombre de la
+  imagen, leyendo el encabezado PNG antes de incrustarla. Límites en `layout.ts`
+  junto a la geometría.
+- **PT-D13.** El logo de la plantilla debe ser una variante del tamaño de
+  impresión. El logo publicado (`03 logo_encabezado_derecha.png`) no cumple
+  PT-D12; PT-04 resuelve su origen según `AGENTS.md` (Brand Kit), sin redibujar
+  ni inventar recursos.
+- La vista previa en producción es la prueba real: si responde 546, no se
+  escribió nada y el mismo caso de uso pasa a ejecutarse desde un script local
+  (salida 2), como otro adaptador de entrada.
+
 ## Tareas
 
 Orden por dependencia. Cada unidad lleva sus pruebas (RED observado antes de
@@ -83,7 +121,7 @@ implementar) y su documentación.
 
 | ID    | Tarea                                                                                                                                                                                                                                                                                                                                                                                                                      | Estado    |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| PT-01 | Medir la construcción de una plantilla con pdf-lib y las fuentes de PT-D7 (tiempo y memoria) en el runtime local de Edge Functions. Registrar el resultado aquí; si no entra, pasar a salida 2 antes de seguir.                                                                                                                                                                                                            | pendiente |
+| PT-01 | Medir la construcción de una plantilla con pdf-lib y las fuentes de PT-D7 (tiempo y memoria) en el runtime local de Edge Functions. Registrar el resultado aquí; si no entra, pasar a salida 2 antes de seguir.                                                                                                                                                                                                            | hecho     |
 | PT-02 | Dominio `CertificateTemplateContent` (PT-D4) con límites de longitud; caso de uso `generateCertificateTemplate` (vista previa y publicación, PT-D9); puerto `CertificateTemplateBuilder`; adaptadores en memoria; ruta del grupo `operator` con secreto y frase (PT-D8); `loadOperatorConfig`. Pruebas: dominio, caso de uso, ruta (sin secreto 401, frase incorrecta 403, vista previa `application/pdf` sin escrituras). | pendiente |
 | PT-03 | Migración de `eccia_firmantes` y `eccia_evento_firmantes` (RLS activo, sin `grant` a roles públicos); `database.types.ts`; adaptador Supabase que arma el contenido del evento con sus firmantes; pruebas de contrato en memoria y en el stack local.                                                                                                                                                                      | pendiente |
 | PT-04 | Adaptador `adapters/pdf/certificateTemplateBuilder.ts` (PT-D5 a PT-D7) sobre `layout.ts`; prueba de ida y vuelta con pdf-lib real; prueba de desborde de texto. Ratchet: la geometría de plantilla y estampado sale solo de `layout.ts`.                                                                                                                                                                                   | pendiente |
@@ -112,3 +150,5 @@ implementar) y su documentación.
   con FN-04-04).
 - 2026-12-05: el usuario aprueba el plan y las recomendaciones de PT-A1 y PT-A2
   ("si"). Se inicia PT-01.
+- 2026-12-05: PT-01 medido (sección "Resultado de PT-01"); la salida 1 entra con
+  imágenes del tamaño de impresión. Se agregan PT-D12 y PT-D13.
