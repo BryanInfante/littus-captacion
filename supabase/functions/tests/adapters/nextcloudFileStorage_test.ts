@@ -374,3 +374,116 @@ Deno.test("Nextcloud storage omits status and the cause text on network failures
   assertEquals(error.message.includes("fixture-password"), false);
   assertEquals(error.cause, undefined);
 });
+
+Deno.test("Nextcloud storage uploads an issued certificate PDF under the configured root and verifies it", async () => {
+  const calls: { url: string; method: string; contentType: string | null }[] =
+    [];
+  const storage = createNextcloudFileStorage(config, (input, init) => {
+    calls.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      contentType: new Headers(init?.headers).get("content-type"),
+    });
+    if (init?.method === "MKCOL") {
+      return Promise.resolve(new Response(null, { status: 201 }));
+    }
+    if (init?.method === "PROPFIND") {
+      const href = new URL(String(input)).pathname;
+      return Promise.resolve(
+        href.endsWith(".pdf")
+          ? fileEvidence(href, "application/pdf", 4)
+          : collectionEvidence(href),
+      );
+    }
+    return Promise.resolve(new Response(null, { status: 201 }));
+  });
+  await storage.upload(
+    "certificados/ultrasonido-industrial-scan-a/2026/ECCIA-UT1-0A1B2C3D.pdf",
+    new Uint8Array([0x25, 0x50, 0x44, 0x46]),
+    "application/pdf",
+  );
+  const put = calls.find((call) => call.method === "PUT");
+  assertEquals(
+    put?.url,
+    "https://cloud.example.invalid/remote.php/dav/files/user/Littus%20Root/certificados/ultrasonido-industrial-scan-a/2026/ECCIA-UT1-0A1B2C3D.pdf",
+  );
+  assertEquals(put?.contentType, "application/pdf");
+  assertEquals(calls.filter((call) => call.method === "MKCOL").length, 4);
+});
+
+Deno.test("Nextcloud storage reads an event template with Basic auth", async () => {
+  const calls: { url: string; method: string; authorization: string | null }[] =
+    [];
+  const storage = createNextcloudFileStorage(config, (input, init) => {
+    calls.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      authorization: new Headers(init?.headers).get("authorization"),
+    });
+    return Promise.resolve(
+      new Response(new Uint8Array([1, 2, 3]), { status: 200 }),
+    );
+  });
+  assertEquals(
+    await storage.read("plantillas/ultrasonido-industrial-scan-a.pdf"),
+    new Uint8Array([1, 2, 3]),
+  );
+  assertEquals(calls, [{
+    url:
+      "https://cloud.example.invalid/remote.php/dav/files/user/Littus%20Root/plantillas/ultrasonido-industrial-scan-a.pdf",
+    method: "GET",
+    authorization: `Basic ${btoa("fixture-user:fixture-password")}`,
+  }]);
+});
+
+Deno.test("Nextcloud storage reports a failed read by status and drops the cause text on network failures", async () => {
+  const missing = createNextcloudFileStorage(
+    config,
+    () => Promise.resolve(new Response(null, { status: 404 })),
+  );
+  const notFound = await assertRejects(
+    () => missing.read("plantillas/scan-a.pdf"),
+    FileStorageUnavailableError,
+  );
+  assertEquals([notFound.operation, notFound.status], ["read", 404]);
+  const offline = createNextcloudFileStorage(
+    config,
+    () =>
+      Promise.reject(
+        new Error("https://cloud.example.invalid fixture-password"),
+      ),
+  );
+  const unreachable = await assertRejects(
+    () => offline.read("plantillas/scan-a.pdf"),
+    FileStorageUnavailableError,
+  );
+  assertEquals([unreachable.operation, unreachable.status], [
+    "read",
+    undefined,
+  ]);
+  assertEquals(unreachable.message.includes("fixture-password"), false);
+});
+
+Deno.test("Nextcloud storage accepts only the certificate and template file layouts", async () => {
+  const storage = createNextcloudFileStorage(
+    config,
+    () => Promise.resolve(new Response(null, { status: 500 })),
+  );
+  for (
+    const path of [
+      "certificados/scan-a/2026/evil.pdf",
+      "certificados/scan-a/2026/eccia-ut1-0a1b2c3d.pdf",
+      "certificados/scan-a/26/ECCIA-UT1-0A1B2C3D.pdf",
+      "certificados/scan-a/2026/ECCIA-UT1-0A1B2C3D.pdf/extra",
+      "certificados/scan-a/ECCIA-UT1-0A1B2C3D.pdf",
+      "otros/scan-a/2026/ECCIA-UT1-0A1B2C3D.pdf",
+      "certificados/../2026/ECCIA-UT1-0A1B2C3D.pdf",
+      "plantillas/scan-a/extra.pdf",
+      "plantillas/../scan-a.pdf",
+      "plantillas/scan a.pdf.exe",
+      "plantillas/.pdf",
+    ]
+  ) {
+    await assertRejects(() => storage.read(path), Error, "Unsafe WebDAV path");
+  }
+});

@@ -1,4 +1,5 @@
 import {
+  type FileReader,
   type FileStorage,
   type FileStorageOperation,
   FileStorageUnavailableError,
@@ -17,6 +18,11 @@ const LEGACY_PHOTO_FILENAME =
 const PHOTO_FILENAME = /^foto\.(jpg|png)$/;
 // Participant folder: `<SURNAMES NAMES> - <DOCUMENT>` or just `<DOCUMENT>`.
 const PARTICIPANT_FOLDER = /^([A-Z0-9]+( [A-Z0-9]+)* - )?[0-9A-Z-]+$/;
+// Issued certificates are `certificados/<event>/<year>/<CODE>.pdf`; event
+// templates are `plantillas/<event>.pdf`. Only the filename may carry a dot.
+const CERTIFICATE_FILENAME = /^[A-Z]{2,8}-[A-Z0-9]{2,6}-[0-9A-F]{8}\.pdf$/;
+const CERTIFICATE_YEAR = /^\d{4}$/;
+const TEMPLATE_FILENAME = /^[A-Za-z0-9_-]+\.pdf$/;
 const DAV_RESPONSE_LIMIT = 64 * 1024;
 
 const segments = (path: string): string[] => {
@@ -26,9 +32,17 @@ const segments = (path: string): string[] => {
   const participantPhoto = values.length === 4 &&
     values[0] === "inscripciones" && PHOTO_FILENAME.test(values[3]) &&
     PARTICIPANT_FOLDER.test(values[2]);
+  const certificatePdf = values.length === 4 && values[0] === "certificados" &&
+    CERTIFICATE_YEAR.test(values[2]) && CERTIFICATE_FILENAME.test(values[3]);
+  const templatePdf = values.length === 2 && values[0] === "plantillas" &&
+    TEMPLATE_FILENAME.test(values[1]);
   if (
     values.some((segment, index) => {
-      if (index === last && participantPhoto) return false;
+      if (
+        index === last && (participantPhoto || certificatePdf || templatePdf)
+      ) {
+        return false;
+      }
       if (index === last && LEGACY_PHOTO_FILENAME.test(segment)) return false;
       return !SAFE_SEGMENT.test(segment);
     })
@@ -226,7 +240,7 @@ const propfind = async (
 export const createNextcloudFileStorage = (
   config: WebDavConfig,
   fetcher: typeof fetch = fetch,
-): FileStorage => {
+): FileStorage & FileReader => {
   const authorization = `Basic ${
     btoa(`${config.username}:${config.appPassword}`)
   }`;
@@ -292,6 +306,20 @@ export const createNextcloudFileStorage = (
         resource.contentLength !== bytes.byteLength
       ) {
         throw new FileStorageUnavailableError("upload", 207);
+      }
+    },
+    read: async (path) => {
+      const response = await send("read", fetcher, url(path), {
+        method: "GET",
+        headers: { Authorization: authorization },
+      });
+      if (response.status !== 200) {
+        throw new FileStorageUnavailableError("read", response.status);
+      }
+      try {
+        return new Uint8Array(await response.arrayBuffer());
+      } catch {
+        throw new FileStorageUnavailableError("read", response.status);
       }
     },
     delete: async (path) => {
