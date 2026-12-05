@@ -262,7 +262,7 @@ export const validateRegistration = (
  * @param {number | null} seconds
  * @returns {string}
  */
-const waitMessage = (seconds) => {
+export const waitMessage = (seconds) => {
   if (seconds === null) {
     return "Espera unos minutos antes de volver a intentarlo.";
   }

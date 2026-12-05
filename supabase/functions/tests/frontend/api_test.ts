@@ -1,6 +1,7 @@
 import { assertEquals, assertRejects } from "../dev_deps.ts";
 import {
   CatalogUnavailableError,
+  type ClaimError,
   createApiClient,
   type RegistrationError,
 } from "../../../../public/js/core/api.js";
@@ -352,4 +353,212 @@ Deno.test("register classifies responses outside the contract", async (t) => {
       });
     });
   }
+});
+
+const CLAIM = {
+  eventCode: "webinar-scan-a",
+  name: "Ana María Pérez",
+  email: "ana@example.com",
+  challengeToken: "token-1",
+};
+
+const CLAIM_BODY = {
+  status: "issued",
+  codigo_certificado: "UT1-0123ABCD",
+  validation_url:
+    "https://site.example/validar-certificado.html?code=UT1-0123ABCD",
+  certificate_url:
+    `${SUPABASE_URL}/functions/v1/download-certificate?code=UT1-0123ABCD`,
+};
+
+Deno.test("claimCertificate posts the claim contract to the certificates group", async () => {
+  const { calls, fetchFn } = recordingFetch(() => Response.json(CLAIM_BODY));
+  const result = await createApiClient(fetchFn).claimCertificate(CLAIM);
+
+  assertEquals(result, {
+    ok: true,
+    status: "issued",
+    code: "UT1-0123ABCD",
+    validationUrl: CLAIM_BODY.validation_url,
+    certificateUrl: CLAIM_BODY.certificate_url,
+  });
+  assertEquals(calls.length, 1);
+  const [{ url, init }] = calls;
+  assertEquals(url.href, `${SUPABASE_URL}/functions/v1/certificates/claims`);
+  assertEquals(init?.method, "POST");
+  const headers = new Headers(init?.headers);
+  assertEquals(headers.get("content-type"), "application/json");
+  // Same CORS and JWT posture as public-api: no key travels with the request.
+  assertEquals(headers.get("apikey"), null);
+  assertEquals(headers.get("authorization"), null);
+  assertEquals(JSON.parse(String(init?.body)), {
+    event_code: "webinar-scan-a",
+    nombre_completo: "Ana María Pérez",
+    correo: "ana@example.com",
+    challenge_token: "token-1",
+  });
+});
+
+Deno.test("claimCertificate accepts every documented status", async (t) => {
+  for (
+    const status of [
+      "issued",
+      "already_issued",
+      "pending",
+      "issued_email_delayed",
+    ]
+  ) {
+    await t.step(status, async () => {
+      const { fetchFn } = recordingFetch(() =>
+        Response.json({ ...CLAIM_BODY, status })
+      );
+      const result = await createApiClient(fetchFn).claimCertificate(CLAIM);
+      assertEquals(result.ok ? result.status : null, status);
+    });
+  }
+});
+
+Deno.test("claimCertificate allows a null download only for an already issued certificate", async () => {
+  const body = { ...CLAIM_BODY, certificate_url: null };
+  const issued = await createApiClient(
+    recordingFetch(() => Response.json({ ...body, status: "already_issued" }))
+      .fetchFn,
+  ).claimCertificate(CLAIM);
+  assertEquals(issued, {
+    ok: true,
+    status: "already_issued",
+    code: "UT1-0123ABCD",
+    validationUrl: CLAIM_BODY.validation_url,
+    certificateUrl: null,
+  });
+  const other = await createApiClient(
+    recordingFetch(() => Response.json({ ...body, status: "issued" })).fetchFn,
+  ).claimCertificate(CLAIM);
+  assertEquals(other, {
+    ok: false,
+    error: "UNEXPECTED_RESPONSE",
+    retryAfterSeconds: null,
+  });
+});
+
+Deno.test("claimCertificate rejects a malformed success body", async (t) => {
+  const bodies: [string, unknown][] = [
+    ["unknown status", { ...CLAIM_BODY, status: "done" }],
+    ["missing code", { ...CLAIM_BODY, codigo_certificado: undefined }],
+    ["empty code", { ...CLAIM_BODY, codigo_certificado: "" }],
+    ["relative validation url", { ...CLAIM_BODY, validation_url: "/validar" }],
+    [
+      "script validation url",
+      { ...CLAIM_BODY, validation_url: "javascript:alert(1)" },
+    ],
+    ["numeric download url", { ...CLAIM_BODY, certificate_url: 5 }],
+    ["not an object", ["issued"]],
+  ];
+  for (const [name, body] of bodies) {
+    await t.step(name, async () => {
+      const { fetchFn } = recordingFetch(() => Response.json(body));
+      assertEquals(await createApiClient(fetchFn).claimCertificate(CLAIM), {
+        ok: false,
+        error: "UNEXPECTED_RESPONSE",
+        retryAfterSeconds: null,
+      });
+    });
+  }
+});
+
+Deno.test("claimCertificate maps each documented error to a typed result", async (t) => {
+  const cases: [string, number][] = [
+    ["INVALID_INPUT", 400],
+    ["CHALLENGE_FAILED", 403],
+    ["NOT_REGISTERED", 403],
+    ["EVENT_NOT_FOUND", 404],
+    ["CERTIFICATE_NOT_OFFERED", 409],
+    ["RATE_LIMITED", 429],
+    ["INTERNAL_ERROR", 500],
+    ["CERTIFICATE_GENERATION_FAILED", 502],
+  ];
+  for (const [code, status] of cases) {
+    await t.step(code, async () => {
+      const { fetchFn } = recordingFetch(() =>
+        Response.json({ error: code }, { status })
+      );
+      assertEquals(await createApiClient(fetchFn).claimCertificate(CLAIM), {
+        ok: false,
+        error: code as ClaimError,
+        retryAfterSeconds: null,
+      });
+    });
+  }
+});
+
+Deno.test("claimCertificate reads retry-after only for a rate-limited claim", async () => {
+  const limited = recordingFetch(() =>
+    Response.json({ error: "RATE_LIMITED" }, {
+      status: 429,
+      headers: { "retry-after": "90" },
+    })
+  );
+  assertEquals(
+    await createApiClient(limited.fetchFn).claimCertificate(CLAIM),
+    { ok: false, error: "RATE_LIMITED", retryAfterSeconds: 90 },
+  );
+  const other = recordingFetch(() =>
+    Response.json({ error: "NOT_REGISTERED" }, {
+      status: 403,
+      headers: { "retry-after": "90" },
+    })
+  );
+  assertEquals(
+    await createApiClient(other.fetchFn).claimCertificate(CLAIM),
+    { ok: false, error: "NOT_REGISTERED", retryAfterSeconds: null },
+  );
+});
+
+Deno.test("claimCertificate classifies responses outside the contract", async (t) => {
+  const cases: [string, () => Response | Promise<Response>, ClaimError][] = [
+    [
+      "network failure",
+      () => Promise.reject(new TypeError("offline")),
+      "NETWORK_ERROR",
+    ],
+    [
+      "gateway error",
+      () => new Response("", { status: 502 }),
+      "INTERNAL_ERROR",
+    ],
+    [
+      "code with the wrong status",
+      () => Response.json({ error: "NOT_REGISTERED" }, { status: 400 }),
+      "UNEXPECTED_RESPONSE",
+    ],
+    [
+      "registration-only code",
+      () => Response.json({ error: "ALREADY_REGISTERED" }, { status: 409 }),
+      "UNEXPECTED_RESPONSE",
+    ],
+    [
+      "body that is not json",
+      () => new Response("ok", { status: 200 }),
+      "UNEXPECTED_RESPONSE",
+    ],
+  ];
+  for (const [name, respond, error] of cases) {
+    await t.step(name, async () => {
+      const { fetchFn } = recordingFetch(respond);
+      const result = await createApiClient(fetchFn).claimCertificate(CLAIM);
+      assertEquals(result.ok, false);
+      assertEquals(!result.ok && result.error, error);
+    });
+  }
+});
+
+Deno.test("register keeps ignoring error codes that belong to claims", async () => {
+  const { fetchFn } = recordingFetch(() =>
+    Response.json({ error: "NOT_REGISTERED" }, { status: 403 })
+  );
+  assertEquals(await createApiClient(fetchFn).register(REGISTRATION), {
+    ok: false,
+    error: "UNEXPECTED_RESPONSE",
+    retryAfterSeconds: null,
+  });
 });

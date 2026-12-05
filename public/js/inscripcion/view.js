@@ -5,6 +5,14 @@
 // and the document and render it. No state, no network. Event content is
 // always inserted with textContent, never parsed as markup.
 
+import {
+  create,
+  fieldError,
+  required,
+  requiredLabel,
+  textField,
+} from "../core/dom.js";
+
 /** @typedef {import("../core/api.js").PublicEvent} PublicEvent */
 /** @typedef {import("./model.js").FieldErrors} FieldErrors */
 /** @typedef {import("./model.js").RegistrationInput} RegistrationInput */
@@ -36,35 +44,6 @@ const INSPECTOR_CONSENT_TEXT =
 // Verbatim from the landing form (public/index.html).
 const CONSENT_TEXT =
   "Quiero recibir información sobre futuros talleres y actividades de ECCIA. Esta opción es voluntaria.";
-
-/**
- * @template {keyof HTMLElementTagNameMap} K
- * @param {Document} document
- * @param {K} tag
- * @param {{ className?: string, id?: string, text?: string, attributes?: Record<string, string> }} [options]
- * @returns {HTMLElementTagNameMap[K]}
- */
-const create = (document, tag, options = {}) => {
-  const element = document.createElement(tag);
-  if (options.className !== undefined) element.className = options.className;
-  if (options.id !== undefined) element.id = options.id;
-  if (options.text !== undefined) element.textContent = options.text;
-  for (const [name, value] of Object.entries(options.attributes ?? {})) {
-    element.setAttribute(name, value);
-  }
-  return element;
-};
-
-/**
- * @param {Document} document
- * @param {string} id
- * @returns {HTMLElement}
- */
-const required = (document, id) => {
-  const element = document.getElementById(id);
-  if (element === null) throw new Error(`Missing #${id}`);
-  return element;
-};
 
 /**
  * @param {Document} document
@@ -192,26 +171,6 @@ export const renderClosedEvent = (document, event) => {
 };
 
 /**
- * A label with the required mark, as on the landing form.
- *
- * @param {Document} document
- * @param {string} forId
- * @param {string} text
- */
-const requiredLabel = (document, forId, text) => {
-  const label = create(document, "label", { attributes: { for: forId } });
-  label.append(
-    `${text} `,
-    create(document, "span", {
-      className: "required-mark",
-      text: "*",
-      attributes: { "aria-hidden": "true" },
-    }),
-  );
-  return label;
-};
-
-/**
  * A titled group of related fields. Fields sit in an inner grid so the layout
  * does not depend on fieldset being a grid container.
  *
@@ -275,50 +234,6 @@ const wirePhotoPreview = (input, preview, urls) => {
     preview.src = current;
     preview.hidden = false;
   });
-};
-
-/**
- * @param {Document} document
- * @param {string} id
- */
-const fieldError = (document, id) => {
-  const error = create(document, "p", { className: "field-error", id });
-  error.hidden = true;
-  return error;
-};
-
-/**
- * @param {Document} document
- * @param {{ id: string, label: string, help: string, attributes: Record<string, string>, required?: boolean }} field
- */
-const textField = (document, field) => {
-  const wrapper = create(document, "div", { className: "field" });
-  const input = create(document, "input", {
-    className: "input",
-    id: field.id,
-    attributes: {
-      name: field.id,
-      ...(field.required === false ? {} : { required: "" }),
-      "aria-describedby": `${field.id}-help ${field.id}-error`,
-      ...field.attributes,
-    },
-  });
-  wrapper.append(
-    field.required === false
-      ? create(document, "label", {
-        attributes: { for: field.id },
-        text: field.label,
-      })
-      : requiredLabel(document, field.id, field.label),
-    input,
-    create(document, "p", {
-      className: "field-help",
-      id: `${field.id}-help`,
-      text: field.help,
-    }),
-    fieldError(document, `${field.id}-error`),
-  );
-  return { wrapper, input };
 };
 
 /**
