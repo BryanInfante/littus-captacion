@@ -1,12 +1,13 @@
-import type { FileStorage } from "../../ports/fileStorage.ts";
+import type { FileReader, FileStorage } from "../../ports/fileStorage.ts";
 
-export class MemoryFileStorage implements FileStorage {
+export class MemoryFileStorage implements FileStorage, FileReader {
   readonly files = new Map<
     string,
     { readonly bytes: Uint8Array; readonly contentType: string }
   >();
   failUpload = false;
   failDelete = false;
+  failRead = false;
 
   upload(
     path: string,
@@ -18,6 +19,14 @@ export class MemoryFileStorage implements FileStorage {
     }
     this.files.set(path, { bytes: bytes.slice(), contentType });
     return Promise.resolve();
+  }
+
+  read(path: string): Promise<Uint8Array> {
+    const file = this.files.get(path);
+    if (this.failRead || file === undefined) {
+      return Promise.reject(new Error("Storage unavailable"));
+    }
+    return Promise.resolve(file.bytes.slice());
   }
 
   delete(path: string): Promise<void> {

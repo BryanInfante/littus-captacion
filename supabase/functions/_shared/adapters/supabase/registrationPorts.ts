@@ -31,6 +31,7 @@ const eventFromRow = (
     | "inscripcion_abre_en"
     | "inscripcion_cierra_en"
     | "requiere_ficha_inspector"
+    | "codigo_prefijo"
   >,
 ): Event => ({
   code: row.masterclass_codigo,
@@ -42,6 +43,7 @@ const eventFromRow = (
     ? null
     : new Date(row.inscripcion_cierra_en),
   requiresInspectorProfile: row.requiere_ficha_inspector,
+  certificatePrefix: row.codigo_prefijo,
 });
 
 const registrationFromRow = (
@@ -192,7 +194,7 @@ export const createSupabasePorts = (config: {
       findByCode: async (code) => {
         const { data, error } = await client.from("eccia_eventos")
           .select(
-            "masterclass_codigo,activo,inscripcion_abre_en,inscripcion_cierra_en,requiere_ficha_inspector",
+            "masterclass_codigo,activo,inscripcion_abre_en,inscripcion_cierra_en,requiere_ficha_inspector,codigo_prefijo",
           )
           .eq("masterclass_codigo", code).maybeSingle();
         if (error !== null) throw new Error("Event repository unavailable");
@@ -230,6 +232,16 @@ export const createSupabasePorts = (config: {
           throw new Error("Registration repository returned no row");
         }
         return registrationFromRow(data);
+      },
+      findByEmailAndEvent: async (email, eventCode) => {
+        const { data, error } = await client.from("eccia_taller_inscripciones")
+          .select("id,nombre,correo,taller_codigo,marketing_consent")
+          .eq("correo", email.value).eq("taller_codigo", eventCode)
+          .maybeSingle();
+        if (error !== null) {
+          throw new Error("Registration repository unavailable");
+        }
+        return data === null ? null : registrationFromRow(data);
       },
       findForConfirmation: async (id) => {
         const { data, error } = await client.from("eccia_taller_inscripciones")

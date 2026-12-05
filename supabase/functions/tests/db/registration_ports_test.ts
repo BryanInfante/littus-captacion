@@ -52,9 +52,14 @@ const fixture = async (adapter: "memory" | "supabase"): Promise<Fixture> => {
   const firstCode = `contract-${crypto.randomUUID()}`;
   const secondCode = `contract-${crypto.randomUUID()}`;
   const seed = [
-    openEvent({ code: firstCode, requiresInspectorProfile: true }),
+    openEvent({
+      code: firstCode,
+      requiresInspectorProfile: true,
+      certificatePrefix: "ECCIA-TEST-",
+    }),
     openEvent({
       code: secondCode,
+      certificatePrefix: null,
       active: false,
       registrationOpensAt: null,
       registrationClosesAt: null,
@@ -116,7 +121,9 @@ const fixture = async (adapter: "memory" | "supabase"): Promise<Fixture> => {
            tipo, fecha_texto, duracion, horario_texto, modalidad_texto,
            incluye_texto, comunidad_url, transmision_url, aula_url,
            siguientes_pasos_texto)
-        values (${event.code}, ${content.title}, 'ECCIA-TEST-', ${event.active},
+        values (${event.code}, ${content.title}, ${
+        event.certificatePrefix ?? null
+      }, ${event.active},
                 ${event.registrationOpensAt}, ${event.registrationClosesAt}, ${
         event.requiresInspectorProfile ?? false
       },
@@ -154,12 +161,17 @@ for (const adapter of ["memory", "supabase"] as const) {
         async () => {
           assertEquals(
             await events.findByCode(firstCode),
-            openEvent({ code: firstCode, requiresInspectorProfile: true }),
+            openEvent({
+              code: firstCode,
+              requiresInspectorProfile: true,
+              certificatePrefix: "ECCIA-TEST-",
+            }),
           );
           assertEquals(
             await events.findByCode(secondCode),
             openEvent({
               code: secondCode,
+              certificatePrefix: null,
               active: false,
               registrationOpensAt: null,
               registrationClosesAt: null,
@@ -356,6 +368,38 @@ for (const adapter of ["memory", "supabase"] as const) {
           assertEquals(created.name, "Port Test Person");
           assertEquals(created.email.value, "contract@example.invalid");
           assertEquals(created.marketingConsent, true);
+        },
+      );
+      await t.step(
+        "Registrations finds a registration by email and event, never by email alone",
+        async () => {
+          const created = await registrations.create({
+            eventCode: firstCode,
+            name: "Lookup Probe",
+            email: Email.parse("lookup@example.invalid"),
+            marketingConsent: true,
+          });
+          assertEquals(
+            await registrations.findByEmailAndEvent(
+              Email.parse(" LOOKUP@Example.Invalid "),
+              firstCode,
+            ),
+            created,
+          );
+          assertEquals(
+            await registrations.findByEmailAndEvent(
+              Email.parse("lookup@example.invalid"),
+              secondCode,
+            ),
+            null,
+          );
+          assertEquals(
+            await registrations.findByEmailAndEvent(
+              Email.parse("nobody@example.invalid"),
+              firstCode,
+            ),
+            null,
+          );
         },
       );
       await t.step(

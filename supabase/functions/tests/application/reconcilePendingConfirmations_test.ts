@@ -123,6 +123,8 @@ Deno.test("a row sent by the webhook after the query is skipped, not sent twice"
   advance(CONFIRMATION_RETRY_AFTER_MS);
   const raced: Registrations = {
     create: (input) => registrations.create(input),
+    findByEmailAndEvent: (email, eventCode) =>
+      registrations.findByEmailAndEvent(email, eventCode),
     findForConfirmation: (rowId) => registrations.findForConfirmation(rowId),
     saveConfirmation: (rowId, state) =>
       registrations.saveConfirmation(rowId, state),

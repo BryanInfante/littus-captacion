@@ -3,6 +3,9 @@ import type { RequestLimitPolicy } from "../domain/requestLimits.ts";
 export type RequestLimitKey = {
   readonly kind: "email" | "ip";
   readonly value: string;
+  // Names the action the attempt counts against. Absent for registration, so
+  // its stored keys stay what they were before scopes existed.
+  readonly scope?: string;
 };
 
 export type RequestLimitDecision =

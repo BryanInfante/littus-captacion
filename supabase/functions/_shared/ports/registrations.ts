@@ -2,6 +2,7 @@ import type {
   ConfirmationReadiness,
   ConfirmationState,
 } from "../domain/confirmation.ts";
+import type { Email } from "../domain/email.ts";
 import type {
   Registration,
   RegistrationDetails,
@@ -15,6 +16,11 @@ export type RegistrationConfirmation = {
 
 export interface Registrations {
   create(input: RegistrationDetails): Promise<Registration>;
+  // A registration belongs to one event: never looked up by email alone.
+  findByEmailAndEvent(
+    email: Email,
+    eventCode: string,
+  ): Promise<Registration | null>;
   findForConfirmation(id: string): Promise<RegistrationConfirmation | null>;
   // Never overwrites a confirmation that was already sent.
   saveConfirmation(id: string, state: ConfirmationState): Promise<void>;

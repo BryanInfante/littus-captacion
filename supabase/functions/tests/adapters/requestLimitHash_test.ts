@@ -35,3 +35,20 @@ Deno.test("request limit key is HMAC-SHA-256 of a namespaced key, not an unkeyed
     false,
   );
 });
+
+Deno.test("a scoped key never collides with the unscoped key of the same value", async () => {
+  const secret = "fixture-request-limit-hash-secret-at-least-32-chars";
+  const hash = createRequestLimitHasher(secret);
+  const input = { kind: "email" as const, value: "person@example.invalid" };
+  const scoped = await hash({ ...input, scope: "certificate-claim" });
+  assertEquals(scoped === await hash(input), false);
+  assertEquals(scoped, await hash({ ...input, scope: "certificate-claim" }));
+  assertEquals(
+    scoped === await hash({ ...input, scope: "other-action" }),
+    false,
+  );
+  assertEquals(
+    scoped === await hash({ ...input, kind: "ip", scope: "certificate-claim" }),
+    false,
+  );
+});

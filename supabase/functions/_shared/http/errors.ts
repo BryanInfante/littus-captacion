@@ -14,6 +14,9 @@ const STATUS: Readonly<Record<DomainErrorCode, number>> = {
   PAYLOAD_TOO_LARGE: 413,
   REGISTRATION_NOT_FOUND: 404,
   MAIL_DELIVERY_FAILED: 502,
+  NOT_REGISTERED: 403,
+  CERTIFICATE_NOT_OFFERED: 409,
+  CERTIFICATE_GENERATION_FAILED: 502,
 };
 
 export const errorResponse = (error: unknown, headers: Headers): Response => {

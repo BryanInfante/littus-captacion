@@ -16,6 +16,20 @@ export const IP_REGISTRATION_LIMIT: RequestLimitPolicy = {
   windowSeconds: 3600,
 };
 
+// Certificate claims count under their own scope, so a person who registered
+// and then claims never spends the registration budget (or the other way round).
+export const CERTIFICATE_CLAIM_SCOPE = "certificate-claim";
+
+export const EMAIL_CERTIFICATE_CLAIM_LIMIT: RequestLimitPolicy = {
+  limit: 5,
+  windowSeconds: 3600,
+};
+
+export const IP_CERTIFICATE_CLAIM_LIMIT: RequestLimitPolicy = {
+  limit: 20,
+  windowSeconds: 3600,
+};
+
 // Every missing or invalid client address shares this one bucket, so a bad
 // header can never bypass the IP limit.
 const UNKNOWN_CLIENT_IP = "unknown";

@@ -33,7 +33,11 @@ export class MemoryRequestLimits implements RequestLimits {
     }
     // No await between read and write: concurrent calls cannot both pass,
     // matching the database's single-statement upsert.
-    const id = JSON.stringify([key.kind, key.value]);
+    const id = JSON.stringify(
+      key.scope === undefined
+        ? [key.kind, key.value]
+        : [key.scope, key.kind, key.value],
+    );
     const window = this.windows.get(id);
     if (window === undefined) {
       this.windows.set(id, {

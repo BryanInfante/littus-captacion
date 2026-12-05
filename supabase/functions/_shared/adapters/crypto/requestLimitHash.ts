@@ -20,11 +20,15 @@ export const createRequestLimitHasher = (
       false,
       ["sign"],
     );
-    // The kind is part of the input, so an email and an IP never share a key.
+    // The kind is part of the input, so an email and an IP never share a key;
+    // a scope, when present, keeps one action's counters apart from another's.
+    const parts = key.scope === undefined
+      ? [key.kind, key.value]
+      : [key.scope, key.kind, key.value];
     const signature = await crypto.subtle.sign(
       "HMAC",
       await hmacKey,
-      encoder.encode(JSON.stringify([key.kind, key.value])),
+      encoder.encode(JSON.stringify(parts)),
     );
     return Array.from(
       new Uint8Array(signature),
