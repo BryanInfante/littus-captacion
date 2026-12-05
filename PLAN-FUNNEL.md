@@ -552,6 +552,11 @@ inscripción sin confirmación entregada no está completa.
 
 > **Pospuesta** (decisión del usuario, 2026-10-24): F4 y F5 pasan a noviembre de
 > 2026. El resto del plan sigue en orden.
+>
+> **Reanudada el 2026-12-04.** Primer llamador del grupo `certificates`: la
+> página genérica de reclamo `reclamar-certificado.html?evento=<slug>` (decisión
+> del usuario), que adelanta el reclamo de FN-05-01. Specs, tareas y evidencia
+> en `odd/tasks/f4-reclamo-certificados.md`.
 
 Absorbe `PLAN-CERTIFICADOS-MULTICURSO.md`.
 

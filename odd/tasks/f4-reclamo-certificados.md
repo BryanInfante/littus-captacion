@@ -1,0 +1,114 @@
+# F4: reclamo de certificados por evento (grupo `certificates`)
+
+Objetivo: reemplazar `issue-certificate` por el grupo `certificates` sobre la
+arquitectura de `CLAUDE.md`, con su primer llamador real: la página genérica de
+reclamo por evento. Rama `refactor/certificates-group`. Entrega `ask-on-risk`.
+Pruebas: `deno task check` y `deno task test:db` (Supabase local con Docker).
+Plan maestro: F4 de `PLAN-FUNNEL.md` (FN-04-01, FN-04-02 y parte de FN-05-01).
+
+## Specs
+
+- **S1. Primer llamador** (decisión del usuario, 2026-12-04, texto literal de la
+  opción elegida): "Página genérica nueva certificado.html?evento=<slug> (paso 2
+  del funnel), con Turnstile y límite de solicitudes. Conserva el autoservicio
+  actual: cualquier inscrita al evento lo reclama. regalos.html y
+  certificados.js salen de public/."
+  - El archivo se llama `public/reclamar-certificado.html?evento=<slug>`:
+    `public/certificado.html` ya existe como referencia de diseño del PDF
+    (FN-04-06) y el nombre sigue el patrón de `validar-certificado.html`.
+  - `public/regalos.html` y `public/certificados.js` pasan a `legacy/regalos/`
+    (fuera de `public/`, no se publican; base para F5).
+- **S2. Contrato HTTP** del grupo `certificates`:
+  - `POST /functions/v1/certificates/claims` (y `/certificates/claims` para el
+    runtime local), JSON
+    `{ "event_code", "nombre_completo", "correo", "challenge_token" }`.
+  - 200:
+    `{ "status", "codigo_certificado", "validation_url",
+    "certificate_url" }`
+    con `status` en `issued`, `already_issued`, `pending`,
+    `issued_email_delayed`. `certificate_url` es `null` solo para un certificado
+    `external` (no tiene PDF almacenado).
+  - Error: `{ "error": "<CÓDIGO>" }` con el estado del mapeo único de
+    `_shared/http/errors.ts`; `RATE_LIMITED` lleva `retry-after`. Códigos
+    nuevos: `NOT_REGISTERED` (403), `CERTIFICATE_NOT_OFFERED` (409),
+    `CERTIFICATE_GENERATION_FAILED` (502).
+  - CORS con `corsHeaders` y `PUBLIC_SITE_URL`, como `public-api`.
+- **S3. Elegibilidad** (dominio): el evento existe, está activo y tiene
+  `codigo_prefijo` (sin prefijo, `CERTIFICATE_NOT_OFFERED`); la persona tiene
+  una inscripción para **ese** evento, buscada por (correo, evento), nunca solo
+  por correo (`NOT_REGISTERED` si no). El nombre del certificado lo escribe la
+  persona: espacios normalizados, de 5 a 160 caracteres, con al menos un espacio
+  (mismo `CHECK` que la tabla).
+- **S4. Protección contra abuso**: Turnstile y límites por IP y por correo,
+  igual que la inscripción (`registerPublicRegistration`), con políticas propias
+  del reclamo cuyos contadores no se comparten con los de la inscripción.
+- **S5. Máquina de estados** (se conserva la de `issue-certificate`):
+  `rendering → uploaded → emailed`, `failed` reintentable; un `rendering` de
+  hace más de 2 minutos se considera caído y se reintenta; un `rendering`
+  reciente responde `pending`; `uploaded`/`emailed` responden `already_issued`
+  sin volver a renderizar; `external` responde `already_issued` sin tocar la
+  fila. Inserción concurrente: el conflicto de unicidad (correo, evento)
+  recupera la fila existente. El código es
+  `<codigo_prefijo><8 hex en mayúsculas>`, con la aleatoriedad inyectada.
+- **S6. Almacenamiento** (raíz única, `PLAN-DOMINIO-ECCIA.md`): plantilla en
+  `<NEXTCLOUD_ROOT_DIR>/plantillas/<event_code>.pdf`; PDF emitido en
+  `<NEXTCLOUD_ROOT_DIR>/certificados/<event_code>/<año de emisión>/<código>.pdf`.
+  `nextcloud_path` guarda la ruta completa relativa a la raíz WebDAV, así que
+  `download-certificate` no cambia. Si falla el render o la subida, la fila
+  queda `failed` con un mensaje fijo sin datos personales y la respuesta es
+  `CERTIFICATE_GENERATION_FAILED`.
+- **S7. Render**: solo estampa nombre, QR de la URL de validación y
+  `Código: <código>` sobre la plantilla, con la geometría actual
+  (`buildLayout()`, `htmlMm()`, `stampCertificate`). pdf-lib, fontkit y qrcode
+  con versión exacta en `_shared/deps.ts`, cargados con `import()` dinámico solo
+  en `certificates`. Se conservan las URL de fuentes estáticas.
+- **S8. URL congeladas**: validación
+  `<PUBLIC_SITE_URL>/validar-certificado.html?code=<código>`; descarga
+  `<SUPABASE_URL>/functions/v1/download-certificate?code=<código>`.
+- **S9. Correo de entrega**: operativo (se envía sin importar el
+  consentimiento), plantilla única en `_shared/email/` con título, duración y
+  fecha de la fila del evento, logo desde `PUBLIC_SITE_URL`, remitentes de la
+  configuración, clave de idempotencia `certificate/<código>`. Si el envío falla
+  después de subir el PDF, el certificado queda `uploaded` (válido y
+  descargable), se anota el motivo en `certificate_error` y la respuesta es
+  `issued_email_delayed`. Snapshot por evento.
+- **S10. Página de reclamo**: lee `?evento=`, muestra el título del catálogo
+  público; formulario con nombre como debe figurar, correo y Turnstile; muestra
+  descarga y validación al emitir; cada error se anuncia junto a su campo o en
+  la región de estado; funciona con teclado; colores de los tokens de marca
+  (`AGENTS.md`). Container/view separados, la vista sin `fetch`.
+- **S11. Retiro**: se elimina `supabase/functions/issue-certificate/` y su
+  entrada de `supabase/config.toml`; las aserciones PowerShell que la cubrían
+  (`tests/certificate-generation.tests.ps1`,
+  `tests/certificate-claim.tests.ps1`) se reemplazan por pruebas `deno test` de
+  comportamiento en el mismo commit. Borrar la función ya desplegada en Supabase
+  es un paso del usuario.
+
+## Tareas
+
+| ID | Specs       | Ruta                                      | Estado    | Commit |
+| -- | ----------- | ----------------------------------------- | --------- | ------ |
+| T1 | S2-S9, S11  | delegada (escritor backend, en paralelo)  | pendiente |        |
+| T2 | S1, S2, S10 | delegada (escritor frontend, en paralelo) | pendiente |        |
+| T3 | S1-S11      | en línea: costura, `deno.json`, docs      | pendiente |        |
+
+Disparador de la delegación: dos unidades independientes, con superficies
+disjuntas y unidas solo por el contrato S2, de varios cientos de líneas cada
+una, lanzadas juntas. Fuera de esta feature quedan FN-04-03 (`download` y
+`validate` como adaptadores delgados), FN-04-04 (generación de plantillas,
+decisión pendiente del usuario), FN-04-05 (certificado de curso) y FN-04-06.
+
+## Log
+
+- L1 (2026-12-04, usuario): "ok, hazlo", en respuesta a la propuesta "actualizar
+  los checkboxes de `PLAN-DOMINIO-ECCIA.md` a lo que ya está en el código y
+  después migrar `issue-certificate`, que es lo que desbloquea NC-01 y DOM-01".
+- L2 (2026-12-04, usuario): "docker si está disponible en el sistema". Estaba
+  instalado con el motor detenido; se inició Docker Desktop.
+- L3 (2026-12-04): `PLAN-DOMINIO-ECCIA.md` actualizado en `68b7ba3`.
+- L4 (2026-12-04): datos en vivo (solo lectura): la tabla de certificados ya
+  tiene FK al evento y único (correo, evento); seis eventos tienen
+  `codigo_prefijo`. Supuestos abiertos, sin implementar: no se exige que el
+  evento ya haya ocurrido para reclamar (el comportamiento actual tampoco lo
+  hace); la plantilla de cada evento debe existir en la ruta de S6 antes de
+  desplegar (NC-02, aprobación del usuario).

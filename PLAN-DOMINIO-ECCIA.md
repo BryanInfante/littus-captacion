@@ -1,10 +1,12 @@
 # Plan: dominio `eccia.littusgroup.com` y raíz única de Nextcloud
 
-Estado: propuesto (2026-10-18). Nada implementado. **Debe revisarse contra la
-arquitectura de `CLAUDE.md`** (funnel por evento, grupos de funciones, una
-página por paso con `?evento=<slug>`): las rutas `/inscripcion/ut2/` de este
-plan se reemplazan por rutas por paso, y NC-01/DOM-01 pasan a
-`_shared/config.ts`.
+Estado: en curso (revisado el 2026-12-04). NC-01 y DOM-01 están implementadas
+para el código ya migrado a `_shared/` (grupos `public-api` y `db-events`); el
+resto depende de F4 de `PLAN-FUNNEL.md`, que migra `issue-certificate` y
+`download-certificate`. DOM-02 a DOM-06 no empezaron. **Debe revisarse contra la
+arquitectura de `CLAUDE.md`** (FN-06-01: funnel por evento, grupos de funciones,
+una página por paso con `?evento=<slug>`): las rutas `/inscripcion/ut2/` de este
+plan se reemplazan por rutas por paso.
 
 ## Objetivo
 
@@ -136,7 +138,18 @@ revisa por lectura.
 - [ ] **NC-01** Raíz única de Nextcloud: `NEXTCLOUD_ROOT_DIR`, ramas derivadas
       en `issue-certificate`, `download-certificate` y `submit-ficha-inspector`;
       retirar `NEXTCLOUD_FICHAS_FOTOS_DIR`; ajustar el `CHECK` de `foto_path`
-      (migración UT2-01, todavía sin aplicar).
+      (migración UT2-01, todavía sin aplicar). - Hecho (verificado el
+      2026-12-04): `_shared/config.ts` (`parseInspectorStorageConfig`) exige
+      `NEXTCLOUD_ROOT_DIR`; las fotos de la ficha se guardan debajo de esa raíz
+      (`public-api`, `_shared/adapters/nextcloud/fileStorage.ts`,
+      `_shared/adapters/supabase/inspectorProfiles.ts`).
+      `submit-ficha-inspector` ya no existe y ningún código lee
+      `NEXTCLOUD_FICHAS_FOTOS_DIR`. Las migraciones de la ficha
+      (`add_inspector_profiles`, `participant_folder_photo_path`) están
+      aplicadas en el remoto. - Pendiente:
+      `issue-certificate/index.ts:104-105,114,772` y `download-certificate`
+      siguen usando rutas fijas relativas a la raíz WebDAV. Se resuelve en
+      FN-04-01 y FN-04-03 de `PLAN-FUNNEL.md`.
 - [ ] **NC-02** Mover `firmas/` y `templates/certificate-base.pdf` debajo de
       `NEXTCLOUD_ROOT_DIR` antes de desplegar NC-01 (si no, la emisión falla).
       Los PDF emitidos no se mueven. Con regalos apagado no hay reclamo de
@@ -144,6 +157,15 @@ revisa por lectura.
 - [ ] **DOM-01** `PUBLIC_SITE_URL`: reemplaza a `CERTIFICATE_PUBLIC_BASE_URL` y
       a las URL fijas del dominio en funciones y plantillas de correo. Durante
       la transición, el CORS de `submit-ficha-inspector` acepta ambos orígenes.
+      - Hecho (verificado el 2026-12-04): `_shared/config.ts` exige
+      `PUBLIC_SITE_URL`; lo usan el CORS de `public-api`
+      (`_shared/http/cors.ts`) y la confirmación de inscripción de `db-events`.
+      - Pendiente: `issue-certificate/index.ts:668,673` (URL de validación) y
+      `:555` (logo del correo), y los logos con el dominio viejo en
+      `send-course-access/template.ts` y `send-workshop-reminder/template.ts`.
+      Se resuelve en FN-04-01 (certificados) y FN-05-02 (`operator`). Tampoco
+      usan `PUBLIC_SITE_URL` `public/js/core/config.js` ni `emails/*.html`, que
+      se revisan en DOM-02.
 - [ ] **DOM-02** Rutas limpias en `public/` según la tabla; enlaces internos,
       `emails/*.html`, `supabase/config.toml` y pruebas actualizadas. Apagar
       regalos: mover `regalos.html` y `certificados.js` fuera de `public/` y
@@ -182,11 +204,10 @@ DOM-06 al final.
 
 ## Relación con UT2
 
-La rama `feat/inscripcion-ut2` todavía no se integró y el formulario no se
-publicó. Recomendación: hacer este plan en una rama que parta de
-`feat/inscripcion-ut2` e integrar ambas juntas, para que el formulario se
-publique directamente en `eccia.littusgroup.com/inscripcion/ut2/` y nunca en el
-dominio viejo.
+Superado (2026-12-04). La rama `feat/inscripcion-ut2` no se integró: la
+reemplazó la inscripción genérica `inscripcion.html?evento=<slug>` de F2 de
+`PLAN-FUNNEL.md`, ya publicada en el dominio actual. El corte de dominio
+(DOM-04) ya no está atado a UT2.
 
 ## Consecuencias aceptadas
 
@@ -199,3 +220,7 @@ dominio viejo.
 ## Avance
 
 - 2026-10-18: plan propuesto.
+- 2026-12-04: estado contrastado con el código de `main` (`89e98e7`) y con el
+  historial de migraciones remotas. NC-01 y DOM-01 quedan parciales: hechas en
+  `_shared/` y pendientes en el código legado de certificados y correo. La
+  migración de `issue-certificate` empieza con FN-04-01 de `PLAN-FUNNEL.md`.
