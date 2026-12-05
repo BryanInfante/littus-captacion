@@ -14,6 +14,7 @@ export type DomainErrorCode =
   | "MAIL_DELIVERY_FAILED"
   | "NOT_REGISTERED"
   | "CERTIFICATE_NOT_OFFERED"
+  | "REGISTRATION_NAME_INCOMPLETE"
   | "CERTIFICATE_GENERATION_FAILED";
 
 export class DomainError extends Error {

@@ -69,9 +69,10 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
  */
 
 /**
+ * The claim carries no name: the certificate is printed with the registered one.
+ *
  * @typedef {object} ClaimRequest
  * @property {string} eventCode
- * @property {string} name The full name exactly as it must appear on the certificate.
  * @property {string} email
  * @property {string} challengeToken
  */
@@ -83,18 +84,18 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
  * fail outside that contract.
  *
  * @typedef {"INVALID_INPUT" | "CHALLENGE_FAILED" | "NOT_REGISTERED"
- *   | "EVENT_NOT_FOUND" | "CERTIFICATE_NOT_OFFERED" | "RATE_LIMITED"
+ *   | "EVENT_NOT_FOUND" | "CERTIFICATE_NOT_OFFERED"
+ *   | "REGISTRATION_NAME_INCOMPLETE" | "RATE_LIMITED"
  *   | "INTERNAL_ERROR" | "CERTIFICATE_GENERATION_FAILED" | "NETWORK_ERROR"
  *   | "UNEXPECTED_RESPONSE"
  * } ClaimError
  */
 
 /**
- * `certificateUrl` is null only for an already issued certificate that has no
- * stored PDF (it still validates).
+ * A success carries only its status: the certificate code and its links reach
+ * the registered inbox, never the page.
  *
- * @typedef {{ ok: true, status: ClaimStatus, code: string,
- *     validationUrl: string, certificateUrl: string | null }
+ * @typedef {{ ok: true, status: ClaimStatus }
  *   | { ok: false, error: ClaimError, retryAfterSeconds: number | null }
  * } ClaimResult
  */
@@ -137,6 +138,7 @@ const CLAIM_ERROR_STATUS = {
   NOT_REGISTERED: 403,
   EVENT_NOT_FOUND: 404,
   CERTIFICATE_NOT_OFFERED: 409,
+  REGISTRATION_NAME_INCOMPLETE: 409,
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
   CERTIFICATE_GENERATION_FAILED: 502,
@@ -287,54 +289,19 @@ const claimError = async (
 ) => /** @type {ClaimError} */ (await errorCode(response, CLAIM_ERROR_STATUS));
 
 /**
- * Links that reach the page as hrefs must be absolute http(s) URLs.
- *
- * @param {unknown} value
- * @returns {value is string}
- */
-const isWebUrl = (value) => {
-  if (typeof value !== "string") return false;
-  try {
-    const { protocol } = new URL(value);
-    return protocol === "https:" || protocol === "http:";
-  } catch {
-    return false;
-  }
-};
-
-/**
  * @param {unknown} body
  * @returns {ClaimResult}
  */
 const parseClaimBody = (body) => {
   if (!isRecord(body)) return UNEXPECTED_CLAIM;
-  const { status, codigo_certificado: code } = body;
-  const validationUrl = body.validation_url;
-  const certificateUrl = body.certificate_url;
+  const { status } = body;
   if (
     typeof status !== "string" ||
-    !CLAIM_STATUSES.includes(/** @type {ClaimStatus} */ (status)) ||
-    typeof code !== "string" || code.length === 0 ||
-    !isWebUrl(validationUrl)
+    !CLAIM_STATUSES.includes(/** @type {ClaimStatus} */ (status))
   ) {
     return UNEXPECTED_CLAIM;
   }
-  /** @type {string | null} */
-  let download = null;
-  if (certificateUrl === null) {
-    if (status !== "already_issued") return UNEXPECTED_CLAIM;
-  } else if (isWebUrl(certificateUrl)) {
-    download = certificateUrl;
-  } else {
-    return UNEXPECTED_CLAIM;
-  }
-  return {
-    ok: true,
-    status: /** @type {ClaimStatus} */ (status),
-    code,
-    validationUrl,
-    certificateUrl: download,
-  };
+  return { ok: true, status: /** @type {ClaimStatus} */ (status) };
 };
 
 /** @type {ClaimResult} */
@@ -465,7 +432,6 @@ export const createApiClient = (fetchFn) => ({
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             event_code: claim.eventCode,
-            nombre_completo: claim.name,
             correo: claim.email,
             challenge_token: claim.challengeToken,
           }),

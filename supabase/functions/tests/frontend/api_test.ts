@@ -357,31 +357,17 @@ Deno.test("register classifies responses outside the contract", async (t) => {
 
 const CLAIM = {
   eventCode: "webinar-scan-a",
-  name: "Ana María Pérez",
   email: "ana@example.com",
   challengeToken: "token-1",
 };
 
-const CLAIM_BODY = {
-  status: "issued",
-  codigo_certificado: "UT1-0123ABCD",
-  validation_url:
-    "https://site.example/validar-certificado.html?code=UT1-0123ABCD",
-  certificate_url:
-    `${SUPABASE_URL}/functions/v1/download-certificate?code=UT1-0123ABCD`,
-};
-
-Deno.test("claimCertificate posts the claim contract to the certificates group", async () => {
-  const { calls, fetchFn } = recordingFetch(() => Response.json(CLAIM_BODY));
+Deno.test("claimCertificate posts the claim contract, without a name, to the certificates group", async () => {
+  const { calls, fetchFn } = recordingFetch(() =>
+    Response.json({ status: "issued" })
+  );
   const result = await createApiClient(fetchFn).claimCertificate(CLAIM);
 
-  assertEquals(result, {
-    ok: true,
-    status: "issued",
-    code: "UT1-0123ABCD",
-    validationUrl: CLAIM_BODY.validation_url,
-    certificateUrl: CLAIM_BODY.certificate_url,
-  });
+  assertEquals(result, { ok: true, status: "issued" });
   assertEquals(calls.length, 1);
   const [{ url, init }] = calls;
   assertEquals(url.href, `${SUPABASE_URL}/functions/v1/certificates/claims`);
@@ -393,65 +379,38 @@ Deno.test("claimCertificate posts the claim contract to the certificates group",
   assertEquals(headers.get("authorization"), null);
   assertEquals(JSON.parse(String(init?.body)), {
     event_code: "webinar-scan-a",
-    nombre_completo: "Ana María Pérez",
     correo: "ana@example.com",
     challenge_token: "token-1",
   });
 });
 
-Deno.test("claimCertificate accepts every documented status", async (t) => {
+Deno.test("claimCertificate accepts every documented status and keeps nothing else", async (t) => {
   for (
     const status of [
       "issued",
       "already_issued",
       "pending",
       "issued_email_delayed",
-    ]
+    ] as const
   ) {
     await t.step(status, async () => {
+      // A field outside the contract never reaches the page.
       const { fetchFn } = recordingFetch(() =>
-        Response.json({ ...CLAIM_BODY, status })
+        Response.json({ status, codigo_certificado: "UT1-0123ABCD" })
       );
-      const result = await createApiClient(fetchFn).claimCertificate(CLAIM);
-      assertEquals(result.ok ? result.status : null, status);
+      assertEquals(await createApiClient(fetchFn).claimCertificate(CLAIM), {
+        ok: true,
+        status,
+      });
     });
   }
 });
 
-Deno.test("claimCertificate allows a null download only for an already issued certificate", async () => {
-  const body = { ...CLAIM_BODY, certificate_url: null };
-  const issued = await createApiClient(
-    recordingFetch(() => Response.json({ ...body, status: "already_issued" }))
-      .fetchFn,
-  ).claimCertificate(CLAIM);
-  assertEquals(issued, {
-    ok: true,
-    status: "already_issued",
-    code: "UT1-0123ABCD",
-    validationUrl: CLAIM_BODY.validation_url,
-    certificateUrl: null,
-  });
-  const other = await createApiClient(
-    recordingFetch(() => Response.json({ ...body, status: "issued" })).fetchFn,
-  ).claimCertificate(CLAIM);
-  assertEquals(other, {
-    ok: false,
-    error: "UNEXPECTED_RESPONSE",
-    retryAfterSeconds: null,
-  });
-});
-
 Deno.test("claimCertificate rejects a malformed success body", async (t) => {
   const bodies: [string, unknown][] = [
-    ["unknown status", { ...CLAIM_BODY, status: "done" }],
-    ["missing code", { ...CLAIM_BODY, codigo_certificado: undefined }],
-    ["empty code", { ...CLAIM_BODY, codigo_certificado: "" }],
-    ["relative validation url", { ...CLAIM_BODY, validation_url: "/validar" }],
-    [
-      "script validation url",
-      { ...CLAIM_BODY, validation_url: "javascript:alert(1)" },
-    ],
-    ["numeric download url", { ...CLAIM_BODY, certificate_url: 5 }],
+    ["unknown status", { status: "done" }],
+    ["missing status", {}],
+    ["numeric status", { status: 1 }],
     ["not an object", ["issued"]],
   ];
   for (const [name, body] of bodies) {
@@ -473,6 +432,7 @@ Deno.test("claimCertificate maps each documented error to a typed result", async
     ["NOT_REGISTERED", 403],
     ["EVENT_NOT_FOUND", 404],
     ["CERTIFICATE_NOT_OFFERED", 409],
+    ["REGISTRATION_NAME_INCOMPLETE", 409],
     ["RATE_LIMITED", 429],
     ["INTERNAL_ERROR", 500],
     ["CERTIFICATE_GENERATION_FAILED", 502],

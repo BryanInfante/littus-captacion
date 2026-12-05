@@ -126,7 +126,7 @@ const startForm = (dependencies, event) => {
 
     if (result.ok) {
       const outcome = describeClaimSuccess(result);
-      if (outcome.kind === "pending") showNotice(refs, outcome);
+      if (outcome.kind === "notice") showNotice(refs, outcome);
       else renderResult(document, outcome);
       return;
     }

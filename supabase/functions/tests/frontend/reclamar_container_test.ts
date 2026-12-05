@@ -22,20 +22,10 @@ const EVENT: PublicEvent = {
   requiresInspectorProfile: false,
 };
 
-const CODE = "UT1-0123ABCD";
-const VALIDATION = `https://site.example/validar-certificado.html?code=${CODE}`;
-const DOWNLOAD = `https://api.example/download-certificate?code=${CODE}`;
-
 const issued = (
   status: "issued" | "already_issued" | "pending" | "issued_email_delayed" =
     "issued",
-): ClaimResult => ({
-  ok: true,
-  status,
-  code: CODE,
-  validationUrl: VALIDATION,
-  certificateUrl: DOWNLOAD,
-});
+): ClaimResult => ({ ok: true, status });
 
 const failed = (
   error: Extract<ClaimResult, { ok: false }>["error"],
@@ -114,7 +104,6 @@ const input = (page: FakePage, id: string) =>
   byId(page.document, id) as HTMLInputElement;
 
 const fillForm = (page: FakePage) => {
-  input(page, "nombre-certificado").value = "  Ana   María Pérez ";
   input(page, "correo").value = " Ana@Example.com ";
 };
 
@@ -164,7 +153,7 @@ Deno.test("catalog outcomes select the page state and only a listed event shows 
   });
 });
 
-Deno.test("a valid claim is sent once with normalized values and shows the certificate", async () => {
+Deno.test("a valid claim is sent once with the normalized email and no name, and points to the inbox", async () => {
   const { page, claims, resets } = await start();
   fillForm(page);
   submitForm(page);
@@ -172,7 +161,6 @@ Deno.test("a valid claim is sent once with normalized values and shows the certi
 
   assertEquals(claims, [{
     eventCode: "webinar-scan-a",
-    name: "Ana María Pérez",
     email: "ana@example.com",
     challengeToken: "token-1",
   }]);
@@ -180,18 +168,13 @@ Deno.test("a valid claim is sent once with normalized values and shows the certi
   const success = byId(page.document, "reclamo-exito-titulo");
   assertEquals(text(success), "Tu certificado está listo");
   assertEquals(page.focused(), success);
-  assertEquals(
-    [...page.document.querySelectorAll("#reclamo-contenido a")].map((link) =>
-      link.getAttribute("href")
-    ),
-    [DOWNLOAD, VALIDATION],
-  );
+  assertEquals(page.document.querySelector("#reclamo-contenido a"), null);
 });
 
-Deno.test("each issued status shows its own message", async (t) => {
-  const cases: ["already_issued" | "issued_email_delayed", string][] = [
+Deno.test("each sent status shows its own message", async (t) => {
+  const cases: ["issued" | "already_issued", string][] = [
+    ["issued", "Tu certificado está listo"],
     ["already_issued", "Tu certificado ya estaba emitido"],
-    ["issued_email_delayed", "Tu certificado está listo"],
   ];
   for (const [status, expected] of cases) {
     await t.step(status, async () => {
@@ -209,48 +192,50 @@ Deno.test("each issued status shows its own message", async (t) => {
   }
 });
 
-Deno.test("a pending certificate keeps the form, shows a notice and asks for a fresh check", async () => {
-  const { page, claims, resets } = await start({
-    claim: () => Promise.resolve(issued("pending")),
-  });
-  fillForm(page);
-  submitForm(page);
-  await settle();
+Deno.test("a certificate not yet sent keeps the form and shows a notice", async (t) => {
+  const cases: ["pending" | "issued_email_delayed", string][] = [
+    [
+      "pending",
+      "Tu certificado se está generando Ya recibimos tu solicitud. Te llegará en unos minutos al correo con el que te inscribiste.",
+    ],
+    [
+      "issued_email_delayed",
+      "Tu certificado está emitido No pudimos enviarlo por correo en este momento. Vuelve a enviar el formulario en unos minutos para recibirlo.",
+    ],
+  ];
+  for (const [status, expected] of cases) {
+    await t.step(status, async () => {
+      const { page, claims, resets } = await start({
+        claim: () => Promise.resolve(issued(status)),
+      });
+      fillForm(page);
+      submitForm(page);
+      await settle();
 
-  assertEquals(claims.length, 1);
-  assertEquals(resets(), 1);
-  assertEquals(page.document.querySelector("form") !== null, true);
-  assertEquals(page.document.querySelector("#reclamo-contenido a"), null);
-  assertEquals(
-    text(byId(page.document, "reclamo-estado")),
-    "Tu certificado se está generando Ya recibimos tu solicitud. Vuelve a enviar el formulario en unos minutos para descargarlo.",
-  );
-  // The person's data stays so asking again is one click.
-  assertEquals(input(page, "nombre-certificado").value, "Ana María Pérez");
-  assertEquals(input(page, "correo").value, "ana@example.com");
+      assertEquals(claims.length, 1);
+      assertEquals(resets(), 1);
+      assertEquals(page.document.querySelector("form") !== null, true);
+      assertEquals(page.document.querySelector("#reclamo-contenido a"), null);
+      assertEquals(text(byId(page.document, "reclamo-estado")), expected);
+      // The address stays so asking again is one click.
+      assertEquals(input(page, "correo").value, "ana@example.com");
+    });
+  }
 });
 
-Deno.test("invalid fields are announced and nothing is sent", async () => {
+Deno.test("an invalid email is announced next to its field and nothing is sent", async () => {
   const { page, claims } = await start();
-  input(page, "nombre-certificado").value = "Anamaria";
   input(page, "correo").value = "ana";
   submitForm(page);
   await settle();
 
   assertEquals(claims, []);
   assertEquals(
-    fieldError(page, "nombre-certificado"),
-    "Escribe tu nombre y tu apellido, tal como debe figurar en el certificado.",
-  );
-  assertEquals(
     fieldError(page, "correo"),
     "Escribe un correo válido, por ejemplo nombre@empresa.com.",
   );
-  assertEquals(
-    input(page, "nombre-certificado").getAttribute("aria-invalid"),
-    "true",
-  );
-  assertEquals(page.focused(), input(page, "nombre-certificado"));
+  assertEquals(input(page, "correo").getAttribute("aria-invalid"), "true");
+  assertEquals(page.focused(), input(page, "correo"));
 });
 
 Deno.test("the email is normalized when the field loses focus", async () => {
@@ -318,8 +303,14 @@ Deno.test("each API error is announced where the person can act on it", async (t
     [
       "INVALID_INPUT",
       failed("INVALID_INPUT"),
-      "nombre-certificado-error",
-      "Revisa el nombre y el correo: algún dato no tiene el formato esperado.",
+      "correo-error",
+      "Revisa el correo: no tiene el formato esperado.",
+    ],
+    [
+      "REGISTRATION_NAME_INCOMPLETE",
+      failed("REGISTRATION_NAME_INCOMPLETE"),
+      "reclamo-estado",
+      "Tu inscripción no tiene tu nombre completo El certificado se emite con el nombre y el apellido de tu inscripción. Responde al correo de confirmación de tu inscripción para completarlo.",
     ],
     [
       "RATE_LIMITED",

@@ -8,7 +8,7 @@ import {
   decideClaim,
   downloadUrl,
   newCertificateCode,
-  parseCertificateName,
+  printedNameFromRegistration,
   requireCertificatePrefix,
   validationUrl,
 } from "../../_shared/domain/certificate.ts";
@@ -36,14 +36,15 @@ const code = (
   error: unknown,
 ) => (error instanceof DomainError ? error.code : "");
 
-Deno.test("a certificate name collapses whitespace and needs five to 160 characters with a space", () => {
+Deno.test("the printed name is the registered one with whitespace collapsed, five to 160 characters with a space", () => {
   assertEquals(
-    parseCertificateName("  Ana \t  María\n Pérez "),
+    printedNameFromRegistration("  Ana \t  María\n Pérez "),
     "Ana María Pérez",
   );
-  assertEquals(parseCertificateName("Ana B"), "Ana B");
+  assertEquals(printedNameFromRegistration("Ana B"), "Ana B");
   assertEquals(
-    [...parseCertificateName(`${"a".repeat(79)} ${"b".repeat(80)}`)].length,
+    [...printedNameFromRegistration(`${"a".repeat(79)} ${"b".repeat(80)}`)]
+      .length,
     160,
   );
   for (
@@ -55,20 +56,18 @@ Deno.test("a certificate name collapses whitespace and needs five to 160 charact
       `${"a".repeat(80)} ${"b".repeat(80)}`,
       "",
       "   ",
-      null,
-      42,
     ]
   ) {
     const error = assertThrows(
-      () => parseCertificateName(invalid),
+      () => printedNameFromRegistration(invalid),
       DomainError,
     );
-    assertEquals(code(error), "INVALID_INPUT");
+    assertEquals(code(error), "REGISTRATION_NAME_INCOMPLETE");
   }
 });
 
-Deno.test("a certificate name counts code points like the database check", () => {
-  assertEquals(parseCertificateName("😀😀 😀😀"), "😀😀 😀😀");
+Deno.test("a printed name counts code points like the database check", () => {
+  assertEquals(printedNameFromRegistration("😀😀 😀😀"), "😀😀 😀😀");
 });
 
 Deno.test("the certificate code is the event prefix plus eight uppercase hex digits", () => {

@@ -22,7 +22,6 @@ const ROUTE = "https://edge.example.invalid/functions/v1/certificates/claims";
 const CODE = "ECCIA-UT1-0A1B2C3D";
 const validBody = {
   event_code: EVENT_CODE,
-  nombre_completo: `  ${PERSON_NAME.replace(" ", "   ")} `,
   correo: ` ${PERSON_EMAIL.toUpperCase()} `,
   challenge_token: "private-challenge-token",
 };
@@ -64,20 +63,36 @@ const setup = async (options: {
   return { world, handler, entries };
 };
 
-Deno.test("a valid claim answers 200 with the frozen response body and CORS for the public site", async () => {
+Deno.test("a valid claim answers 200 with only its status and CORS for the public site", async () => {
   const { handler, world } = await setup();
   const response = await handler(post());
   assertEquals(response.status, 200);
-  assertEquals(await response.json(), {
-    status: "issued",
-    codigo_certificado: CODE,
-    validation_url: `${SITE}/validar-certificado.html?code=${CODE}`,
-    certificate_url: `${API}/functions/v1/download-certificate?code=${CODE}`,
-  });
+  const text = await response.text();
+  assertEquals(JSON.parse(text), { status: "issued" });
+  // download-certificate serves the PDF by code alone: the claimant must never
+  // learn the code, so the certificate reaches only the registered inbox.
+  assertEquals(text.includes(CODE), false);
   assertEquals(response.headers.get("access-control-allow-origin"), ORIGIN);
   assertEquals(response.headers.get("x-request-id"), "request-fixture-001");
   assertEquals(world.certificates.all()[0].name, PERSON_NAME);
   assertEquals(world.certificates.all()[0].email, PERSON_EMAIL);
+  assertEquals(world.mailer.sent[0].to.value, PERSON_EMAIL);
+  assertEquals(
+    world.mailer.sent[0].html.includes(
+      `${API}/functions/v1/download-certificate?code=${CODE}`,
+    ),
+    true,
+  );
+});
+
+Deno.test("a name sent by the claimant is ignored: the registered name is printed", async () => {
+  const { handler, world } = await setup();
+  const response = await handler(
+    post({ ...validBody, nombre_completo: "Impostor Name" }),
+  );
+  assertEquals(await response.json(), { status: "issued" });
+  assertEquals(world.certificates.all()[0].name, PERSON_NAME);
+  assertEquals(world.renderer.renders[0].name, PERSON_NAME);
 });
 
 Deno.test("both runtime paths reach the claim route", async () => {
@@ -92,7 +107,7 @@ Deno.test("both runtime paths reach the claim route", async () => {
   }
 });
 
-Deno.test("an external certificate is reported with a null certificate_url", async () => {
+Deno.test("an external certificate is reported as already_issued without its code", async () => {
   const { handler, world } = await setup();
   world.certificates.seed({
     id: "external-1",
@@ -110,12 +125,10 @@ Deno.test("an external certificate is reported with a null certificate_url", asy
   });
   const response = await handler(post());
   assertEquals(response.status, 200);
-  assertEquals(await response.json(), {
-    status: "already_issued",
-    codigo_certificado: "ECCIA-UT1-EEEEEEEE",
-    validation_url: `${SITE}/validar-certificado.html?code=ECCIA-UT1-EEEEEEEE`,
-    certificate_url: null,
-  });
+  const text = await response.text();
+  assertEquals(JSON.parse(text), { status: "already_issued" });
+  assertEquals(text.includes("ECCIA-UT1-EEEEEEEE"), false);
+  assertEquals(world.mailer.sent.length, 1);
 });
 
 Deno.test("a delayed email is a 200 with issued_email_delayed", async () => {
@@ -179,9 +192,6 @@ Deno.test("invalid input is INVALID_INPUT before the challenge or any limit is t
       {},
       { ...validBody, event_code: "x" },
       { ...validBody, event_code: 42 },
-      { ...validBody, nombre_completo: "Ana" },
-      { ...validBody, nombre_completo: "Anamaria" },
-      { ...validBody, nombre_completo: 7 },
       { ...validBody, correo: "not-an-email" },
       { ...validBody, correo: 5 },
       { ...validBody, challenge_token: "" },
@@ -206,7 +216,7 @@ Deno.test("invalid input is INVALID_INPUT before the challenge or any limit is t
 Deno.test("an oversized body is PAYLOAD_TOO_LARGE", async () => {
   const { handler } = await setup();
   const response = await handler(
-    post({ ...validBody, nombre_completo: "a b".repeat(10_000) }),
+    post({ ...validBody, padding: "a b".repeat(10_000) }),
   );
   assertEquals([response.status, (await response.json()).error], [
     413,
@@ -227,6 +237,11 @@ Deno.test("domain failures map to the single error table, never echoing input", 
       setup({
         world: { event: certificateEvent({ certificatePrefix: null }) },
       }),
+      409,
+    ],
+    [
+      "REGISTRATION_NAME_INCOMPLETE",
+      setup({ world: { registeredName: "Ana" } }),
       409,
     ],
     [
