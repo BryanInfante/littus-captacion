@@ -212,3 +212,12 @@ implementar), FN-04-05 (certificado de curso) y FN-04-06.
   una fila `emailed` funciona en Supabase: `update` filtra solo por `id` y
   ninguna migración restringe la transición (lectura de código; `test:db` sin
   ejecutar).
+- L14 (2026-12-05, usuario): "hazlos" (push y PR) y estrategia "Feature
+  Branch Chain (Recommended)". Rastreador #38 en borrador
+  (`feat/certificates-claim`, desde `main` con un commit vacío). Hijos: #39
+  `68b7ba3`, `afb68f5`, `c990cb2` (345 líneas); #40 `c88352c` (2048); #41
+  `e9025a5` (1129); #42 `d87cc7e` (1604); #43 `3e5bc23`, `d9a6407`, `824bb81`
+  (2678); #44 `56e2425`, `1342b7b`, `1bf525d` y este registro (1379). Todos
+  menos #39 piden `size:exception`: ningún corte cohesivo baja de 400. Cada
+  corte pasó `deno task check` por separado. Usuario: "solo evalúa commits
+  peligrosos, no todo".
