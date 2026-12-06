@@ -55,3 +55,8 @@ verify_jwt = false
 # IP con alcance propio, y solo emite a quien está inscrita en el evento.
 [functions.certificates]
 verify_jwt = false
+
+# Operator-only template maintenance endpoint. It has its own
+# x-eccia-operator-secret guard; it does not use a Supabase JWT.
+[functions.operator]
+verify_jwt = false

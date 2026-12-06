@@ -1,6 +1,19 @@
-# Plan: emisión automática de certificados para varios cursos
+# Diagnóstico histórico: emisión de certificados para varios cursos
 
-Estado: **planificado, no implementado.**
+Estado: **contenido parcialmente superado por FN-04-04**. La generación de
+plantillas desde los datos del evento y el endpoint de operador ya están
+implementados localmente; su despliegue y prueba real siguen pendientes. Usa
+`PLAN-PLANTILLAS-CERTIFICADO.md` como fuente vigente para plantillas y
+firmantes.
+
+Las afirmaciones posteriores de este diagnóstico sobre la inexistencia del
+constructor o del grupo `operator`, y el SQL propuesto para agregar columnas de
+firmantes a `eccia_eventos`, son históricas y no deben ejecutarse. El esquema
+vigente de firmantes está en `20261205120000_add_certificate_signers.sql` y su
+carga manual se documenta en `EMAIL_OPERATIONS.md`. El resto de este plan no es
+una declaración de que la emisión automática de certificados de curso ya esté
+terminada: FN-04-05, FN-04-06 y las piezas pendientes de emisión conservan su
+propio estado en `PLAN-FUNNEL.md`.
 
 `validate-certificate` ya lee los metadatos de `eccia_eventos`, así que un
 certificado de cualquier curso **valida** correctamente. Lo que falta es
@@ -10,7 +23,7 @@ sigue funcionando solo para el seminario de ultrasonido.
 Hoy un certificado de otro curso se crea a mano en la base con
 `certificate_status = 'external'`, como se hizo con `ECCIA-PMM-164093C0`.
 
-## Qué está hardcodeado hoy
+## Diagnóstico previo: qué estaba hardcodeado
 
 `supabase/functions/issue-certificate/index.ts`:
 
@@ -29,7 +42,7 @@ Hoy un certificado de otro curso se crea a mano en la base con
 | 421-422 | nombres y cargos de los dos firmantes   | **faltan columnas**                |
 | 104-105 | rutas de las imágenes de firma          | **faltan columnas**                |
 
-## La tabla que creé está incompleta
+## Propuesta de esquema antigua (superada; no ejecutar)
 
 `eccia_eventos` cubre las nueve primeras filas. No cubre la plantilla ni las
 firmas. Hace falta una migración adicional:
@@ -49,7 +62,7 @@ Las firmas son deliberadamente rutas de Nextcloud, no URLs públicas: son firmas
 manuscritas reales de directivos y nunca deben servirse anónimamente. Ver el
 comentario en `issue-certificate/index.ts:100-103`.
 
-## El bloqueo real: no hay forma de crear la plantilla de un curso nuevo
+## Bloqueo histórico de generación de plantillas (resuelto localmente en FN-04-04)
 
 `buildCertificateTemplate` (línea 273) construye el PDF base con el logo, las
 firmas, las decoraciones y **todas las etiquetas estáticas ya dibujadas**. Está
@@ -72,7 +85,7 @@ Tres salidas, de menos a más trabajo:
    `template_path`. Es lo más rápido y lo que ya se hizo de facto para
    metalografía, pero rompe la consistencia visual con las generadas por código.
 
-## Orden sugerido
+## Orden sugerido anterior (no representa el estado actual)
 
 1. Migración con las siete columnas que faltan; rellenar la fila del seminario
    de ultrasonido con sus valores actuales.

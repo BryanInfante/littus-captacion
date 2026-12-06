@@ -302,6 +302,47 @@ HTTP pública; no oculta el secreto a roles de base de datos confiables que
 puedan leer la cola de `pg_net`
 ([límite documentado](https://supabase.com/kb/troubleshooting/database-roles-can-read-request-headers-queued-by-pg_net)).
 
+### Secreto del operador de plantillas de certificados
+
+`OPERATOR_SECRET` autentica el endpoint privado
+`POST /functions/v1/operator/certificate-templates` mediante
+`x-eccia-operator-secret`. No es un JWT ni la frase de aprobación: es un secreto
+aleatorio independiente que debe existir solo en Supabase Edge Function Secrets
+y en el gestor seguro autorizado para operadores. Nunca lo pongas en Git,
+`supabase/config.toml`, payloads públicos, logs, tickets o historial de
+comandos. La ruta no tiene CORS y compara el secreto en tiempo constante.
+
+Configura `OPERATOR_SECRET` en el proyecto correcto de Supabase antes de
+iniciar/desplegar `operator`. Sin secreto, el endpoint responde
+`503 SERVICE_UNAVAILABLE`; una cabecera ausente o incorrecta responde
+`401 UNAUTHORIZED`. La función también necesita la configuración existente de
+Supabase, Nextcloud y `PUBLIC_SITE_URL`; el secreto no reemplaza esos
+requisitos.
+
+**Rotación planificada (no ejecutar como parte de cambios de código):**
+
+1. Coordinar una ventana con los operadores y generar un secreto nuevo,
+   independiente y de alta entropía fuera del repositorio.
+2. Actualizar `OPERATOR_SECRET` mediante el canal seguro de Supabase y confirmar
+   que la configuración quedó aplicada antes de reanudar solicitudes. La
+   rotación invalida inmediatamente el valor anterior.
+3. Probar acceso con el nuevo secreto usando primero una vista previa; comprobar
+   que el valor anterior ya no autentica y no publicar una plantilla durante
+   esta verificación.
+4. Revocar el valor anterior de los almacenes seguros y registrar únicamente que
+   la rotación ocurrió, nunca los valores.
+
+**Rollback:** si el nuevo valor falla por un error de configuración y el
+anterior sigue siendo confiable, restaurarlo por el mismo canal seguro, validar
+el endpoint y volver a programar la rotación. Si el valor anterior pudo estar
+expuesto, no lo restaures: genera otro valor nuevo y corrige la configuración
+antes de operar. No hay migración de base ni escritura de plantillas en esta
+secuencia.
+
+El procedimiento de preview/publicación, la carga manual de firmantes y las
+condiciones previas de despliegue están en
+[EMAIL_OPERATIONS.md](EMAIL_OPERATIONS.md#plantillas-de-certificado-operación-del-operador).
+
 ### Antes de enviar una campaña
 
 - comprobar remitente y Reply-To;

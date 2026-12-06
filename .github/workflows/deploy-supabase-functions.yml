@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'supabase/functions/certificates/**'
+      - 'supabase/functions/operator/**'
       - 'supabase/functions/public-api/**'
       - 'supabase/functions/db-events/**'
       - 'supabase/functions/_shared/**'
@@ -31,6 +32,7 @@ jobs:
         sync-resend-contact
         send-workshop-reminder
         certificates
+        operator
         send-course-access
         public-api
         db-events
