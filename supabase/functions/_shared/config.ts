@@ -206,7 +206,10 @@ export type OperatorConfig = {
 // Loaded only by the operator group: it reads events and certificate counts,
 // stamps previews with the site URL and writes the storage root. No claim,
 // mail or webhook secret is needed there.
-export const parseOperatorConfig = (env: Environment): OperatorConfig => ({
+export const parseOperatorConfig = (
+  env: Environment,
+  options: { readonly allowMissingOperatorSecret?: boolean } = {},
+): OperatorConfig => ({
   supabaseUrl: origin(required(env, "SUPABASE_URL"), "SUPABASE_URL", anyHttp),
   supabaseServiceRoleKey: serviceRoleKey(env),
   publicSiteUrl: origin(
@@ -215,8 +218,11 @@ export const parseOperatorConfig = (env: Environment): OperatorConfig => ({
     httpsOrLocal,
   ),
   storage: parseInspectorStorageConfig(env),
-  operatorSecret: required(env, "OPERATOR_SECRET"),
+  operatorSecret: options.allowMissingOperatorSecret
+    ? env.OPERATOR_SECRET?.trim() ?? ""
+    : required(env, "OPERATOR_SECRET"),
 });
 
-export const loadOperatorConfig = (): OperatorConfig =>
-  parseOperatorConfig(Deno.env.toObject());
+export const loadOperatorConfig = (
+  options: { readonly allowMissingOperatorSecret?: boolean } = {},
+): OperatorConfig => parseOperatorConfig(Deno.env.toObject(), options);

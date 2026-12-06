@@ -9,7 +9,8 @@ import {
 } from "../_shared/http/certificateTemplate.ts";
 import { errorResponse } from "../_shared/http/errors.ts";
 import { withSecretHeader } from "../_shared/http/secretHeader.ts";
-import type { Logger } from "../_shared/log.ts";
+import { createLogger, type Logger } from "../_shared/log.ts";
+import { loadOperatorConfig } from "../_shared/config.ts";
 
 export type HandlerDependencies = GenerateCertificateTemplateDependencies & {
   // Resolved per request: a missing secret answers 503 instead of failing boot.
@@ -78,4 +79,65 @@ export const createHandler = (
   };
 };
 
-// The runtime entry point (adapters and Deno.serve) lands with the PDF adapter.
+if (import.meta.main) {
+  const config = loadOperatorConfig({ allowMissingOperatorSecret: true });
+  const logger = createLogger();
+  if (config.operatorSecret === "") {
+    const requestOnlyUnavailable = withSecretHeader(
+      OPERATOR_SECRET_HEADER,
+      () => Response.json({ error: "NOT_FOUND" }, { status: 404 }),
+      () => config.operatorSecret,
+    );
+    Deno.serve(async (request) => {
+      const requestId = crypto.randomUUID();
+      const response = await requestOnlyUnavailable(request);
+      response.headers.set("x-request-id", requestId);
+      logger.log(requestId, {
+        event: "request.failed",
+        status: response.status,
+        method: request.method,
+      });
+      return response;
+    });
+  } else {
+    const supabase = {
+      url: config.supabaseUrl,
+      serviceRoleKey: config.supabaseServiceRoleKey,
+    };
+    const { createSupabaseCertificateTemplateSources } = await import(
+      "../_shared/adapters/supabase/certificateTemplateSources.ts"
+    );
+    const { createSupabaseCertificates } = await import(
+      "../_shared/adapters/supabase/certificates.ts"
+    );
+    const { createNextcloudFileStorage } = await import(
+      "../_shared/adapters/nextcloud/fileStorage.ts"
+    );
+    const { createCertificateTemplateBuilder } = await import(
+      "../_shared/adapters/pdf/certificateTemplateBuilder.ts"
+    );
+    const { createCertificateRenderer } = await import(
+      "../_shared/adapters/pdf/certificateRenderer.ts"
+    );
+    const logoResponse = await fetch(
+      new URL("/brand/assets/logo-certificate.png", config.publicSiteUrl),
+    );
+    if (!logoResponse.ok) {
+      throw new Error(`Certificate logo fetch failed (${logoResponse.status})`);
+    }
+    const files = createNextcloudFileStorage(config.storage);
+    Deno.serve(createHandler({
+      sources: createSupabaseCertificateTemplateSources(supabase),
+      files,
+      certificates: createSupabaseCertificates(supabase),
+      builder: createCertificateTemplateBuilder({
+        logoBytes: new Uint8Array(await logoResponse.arrayBuffer()),
+      }),
+      renderer: createCertificateRenderer(),
+      siteUrl: config.publicSiteUrl,
+      operatorSecret: () => config.operatorSecret,
+      logger,
+      requestId: () => crypto.randomUUID(),
+    }));
+  }
+}

@@ -25,7 +25,7 @@ const CERTIFICATE_YEAR = /^\d{4}$/;
 const TEMPLATE_FILENAME = /^[A-Za-z0-9_-]+\.pdf$/;
 const DAV_RESPONSE_LIMIT = 64 * 1024;
 
-const segments = (path: string): string[] => {
+const segments = (path: string, allowSignatureRead = false): string[] => {
   const values = path.split("/");
   const last = values.length - 1;
   // The participant layout is exactly inscripciones/<event>/<folder>/foto.<ext>.
@@ -36,10 +36,13 @@ const segments = (path: string): string[] => {
     CERTIFICATE_YEAR.test(values[2]) && CERTIFICATE_FILENAME.test(values[3]);
   const templatePdf = values.length === 2 && values[0] === "plantillas" &&
     TEMPLATE_FILENAME.test(values[1]);
+  const signaturePng = allowSignatureRead && values.length === 2 &&
+    values[0] === "firmas" && /^[A-Za-z0-9_-]+\.png$/.test(values[1]);
   if (
     values.some((segment, index) => {
       if (
-        index === last && (participantPhoto || certificatePdf || templatePdf)
+        index === last &&
+        (participantPhoto || certificatePdf || templatePdf || signaturePng)
       ) {
         return false;
       }
@@ -261,9 +264,11 @@ export const createNextcloudFileStorage = (
     btoa(`${config.username}:${config.appPassword}`)
   }`;
   const basePath = segments(config.rootDirectory);
-  const url = (path: string): string =>
+  const url = (path: string, allowSignatureRead = false): string =>
     `${config.webdavUrl.replace(/\/$/, "")}/${
-      [...basePath, ...segments(path)].map(encodeURIComponent).join("/")
+      [...basePath, ...segments(path, allowSignatureRead)].map(
+        encodeURIComponent,
+      ).join("/")
     }`;
   const ensureDirectory = async (path: string): Promise<void> => {
     const all = [...basePath, ...segments(path)];
@@ -358,7 +363,7 @@ export const createNextcloudFileStorage = (
       return true;
     },
     read: async (path) => {
-      const response = await send("read", fetcher, url(path), {
+      const response = await send("read", fetcher, url(path, true), {
         method: "GET",
         headers: { Authorization: authorization },
       });
