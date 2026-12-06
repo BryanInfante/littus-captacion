@@ -26,6 +26,30 @@ export const buildLayout = () => ({
 
 export type Layout = ReturnType<typeof buildLayout>;
 
+// Reserve the same two-line title band whether or not line two is present, so
+// the recipient label and underline never enter the renderer's stamped-name band.
+export const recipientPlacement = (
+  layout: Layout,
+  _hasSecondTitleLine: boolean,
+) => {
+  const eyebrowY = layout.pageHeight - layout.mainTop;
+  const titleTopY = eyebrowY - 49;
+  const awardedY = titleTopY - 37 - 37 - 4;
+  return {
+    awardedY,
+    underlineY: awardedY - 48,
+    nameY: eyebrowY - 163,
+  };
+};
+
+// Image source limits at 300 ppi, derived from the physical print geometry.
+export const printImageBounds = {
+  logoWidth: htmlMm(80),
+  logoHeight: htmlMm(30),
+  signatureWidth: htmlMm(72),
+  signatureHeight: htmlMm(18),
+} as const;
+
 // Where the QR image and its code caption go inside the template's QR card.
 export const qrPlacement = (layout: Layout) => {
   const cardX = layout.pageWidth - layout.contentX - layout.qrCardSize;
