@@ -324,6 +324,39 @@ export const createNextcloudFileStorage = (
         throw new FileStorageUnavailableError("upload", 207);
       }
     },
+    uploadIfAbsent: async (path, bytes, contentType) => {
+      const parts = segments(path);
+      await ensureDirectory(parts.slice(0, -1).join("/"));
+      const response = await send("upload", fetcher, url(path), {
+        method: "PUT",
+        headers: {
+          Authorization: authorization,
+          "Content-Type": contentType,
+          "If-None-Match": "*",
+        },
+        body: new Blob([new Uint8Array(bytes).buffer as ArrayBuffer], {
+          type: contentType,
+        }),
+      });
+      if (response.status === 412) return false;
+      if (response.status !== 201 && response.status !== 204) {
+        throw new FileStorageUnavailableError("upload", response.status);
+      }
+      const resource = await propfind(
+        "upload",
+        fetcher,
+        url(path),
+        authorization,
+      );
+      if (
+        resource.collection ||
+        resource.contentType?.toLowerCase() !== contentType.toLowerCase() ||
+        resource.contentLength !== bytes.byteLength
+      ) {
+        throw new FileStorageUnavailableError("upload", 207);
+      }
+      return true;
+    },
     read: async (path) => {
       const response = await send("read", fetcher, url(path), {
         method: "GET",

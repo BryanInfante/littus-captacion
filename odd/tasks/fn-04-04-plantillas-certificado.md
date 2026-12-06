@@ -62,7 +62,9 @@ Entrega `ask-on-risk`. Pruebas: `deno task check` y `deno task test:db`.
   colección → `true`; otro estado →
   `FileStorageUnavailableError("read",
   status)`; reutiliza la validación de
-  `propfind`). `Certificates.countIssued(
+  `propfind`). `FileStorage.uploadIfAbsent?` crea sin sobrescribir
+  (`false` = existe); Nextcloud usa `If-None-Match: *` (412 = conflicto); si
+  falta la capacidad, el caso de uso falla cerrado. `Certificates.countIssued(
   eventCode)`: filas del evento con
   estado `uploaded`, `emailed` o `external` (Supabase:
   `count: "exact", head: true`).
@@ -95,10 +97,18 @@ Entrega `ask-on-risk`. Pruebas: `deno task check` y `deno task test:db`.
   secreta), `publicSiteUrl`, `storage` (Nextcloud) y `operatorSecret`
   (`OPERATOR_SECRET`, obligatorio). Ningún otro grupo gana secretos nuevos.
 
+- **S11. Corrección de concurrencia (revisión nativa).** Hallazgo confirmado:
+  "Publishing with replace=false does not protect against concurrent replacement."
+  Autorización: "Corregir preservando la rama original (recomendado)".
+  Creación atómica sin sobrescribir, conflicto `TEMPLATE_ALREADY_EXISTS` y prueba
+  de dos publicaciones intercaladas. Único hallazgo `R3-publish-no-clobber-race`,
+  revisión `review-2c8f3dc53fc3682a`; plan aceptado: máximo 200 líneas diff.
+
 ## Tasks
 
 | ID    | Specs  | Ruta                            | Estado    | Evidencia                  |
 | ----- | ------ | ------------------------------- | --------- | -------------------------- |
+| T1 | S11 | delegada (contexto) | en curso | commit pendiente |
 | PT-01 | S1     | inline                          | hecho     | plan, "Resultado de PT-01" |
 | PT-02 | S4-S10 | delegada (respaldo de contexto) | hecho     | ver L4                     |
 | PT-03 | S3, S4 | inline                          | pendiente |                            |
@@ -106,6 +116,13 @@ Entrega `ask-on-risk`. Pruebas: `deno task check` y `deno task test:db`.
 | PT-05 | S3, S4 | inline                          | pendiente |                            |
 
 ## Log
+
+- L6 (T1/S11): RED: 2 éxitos vs. 1 esperado; GREEN app 14/14, adapter 23/23,
+  check 427/427. Upload normal vs. 802b9c7: igual, salida 0.
+- L5 (2026-12-06, usuario): "ok, entonces haz la revisión y luego pasa al push".
+  Luego autorizó "Corregir preservando la rama original (recomendado)".
+  T1 (PC-01) / S11 / delegada por contexto / en curso / commit pendiente.
+  Rama original intacta; corrección en `fix/certificate-template-no-clobber`.
 
 - L1 (2026-12-05, usuario): "si" a "¿Querés que arranque con el plan de
   FN-04-04, la generación de plantillas desde los datos del evento?".

@@ -109,10 +109,66 @@ Deno.test("publish uploads the unstamped template as application/pdf", async () 
     replaced: false,
     issuedCertificates: 0,
   });
-  const stored = world.files.files.get(TEMPLATE_PATH);
-  assertEquals(stored?.contentType, "application/pdf");
-  assertEquals(text(stored!.bytes), `%PDF-built ${EVENT_CODE}`);
+  const stored = await world.files.read(TEMPLATE_PATH);
+  assertEquals(text(stored), `%PDF-built ${EVENT_CODE}`);
+  const storedFile = world.files.files.get(TEMPLATE_PATH)!;
+  assertEquals(storedFile.contentType, "application/pdf");
   assertEquals(world.renderer.renders.length, 0);
+});
+
+Deno.test("concurrent publish without replace keeps the first template", async () => {
+  const world = await templateWorld();
+  const originalExists = world.files.exists.bind(world.files);
+  let existenceChecks = 0;
+  let release!: () => void;
+  const bothChecked = new Promise<void>((resolve) => release = resolve);
+  world.files.exists = async (path) => {
+    const exists = await originalExists(path);
+    if (path === TEMPLATE_PATH) {
+      existenceChecks++;
+      if (existenceChecks === 2) release();
+      await bothChecked;
+    }
+    return exists;
+  };
+  const storage = world.files as typeof world.files & {
+    uploadIfAbsent?: (
+      path: string,
+      bytes: Uint8Array,
+      contentType: string,
+    ) => Promise<boolean>;
+  };
+  let firstAttempt: Uint8Array | undefined;
+  if (storage.uploadIfAbsent !== undefined) {
+    const atomic = storage.uploadIfAbsent.bind(storage);
+    storage.uploadIfAbsent = (path, bytes, contentType) => {
+      firstAttempt ??= bytes.slice();
+      return atomic(path, bytes, contentType);
+    };
+  }
+  let buildNumber = 0;
+  world.builder.build = () =>
+    Promise.resolve(
+      new TextEncoder().encode(`%PDF-racer-${++buildNumber}`),
+    );
+
+  const outcomes = await Promise.allSettled([publish(world), publish(world)]);
+  assertEquals(
+    outcomes.filter((outcome) => outcome.status === "fulfilled").length,
+    1,
+  );
+  const rejected = outcomes.filter(
+    (outcome) => outcome.status === "rejected",
+  );
+  assertEquals(rejected.length, 1);
+  if (rejected[0].status === "rejected") {
+    assertEquals(rejected[0].reason instanceof DomainError, true);
+    assertEquals(rejected[0].reason.code, "TEMPLATE_ALREADY_EXISTS");
+  }
+  assertEquals(
+    text(await world.files.read(TEMPLATE_PATH)),
+    text(firstAttempt!),
+  );
 });
 
 Deno.test("a wrong approval phrase stops publish before any read, build or upload", async () => {

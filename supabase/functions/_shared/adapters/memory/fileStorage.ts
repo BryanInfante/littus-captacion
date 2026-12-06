@@ -22,6 +22,19 @@ export class MemoryFileStorage implements FileStorage, FileReader {
     return Promise.resolve();
   }
 
+  uploadIfAbsent(
+    path: string,
+    bytes: Uint8Array,
+    contentType: string,
+  ): Promise<boolean> {
+    if (this.failUpload) {
+      return Promise.reject(new Error("Storage unavailable"));
+    }
+    if (this.files.has(path)) return Promise.resolve(false);
+    this.files.set(path, { bytes: bytes.slice(), contentType });
+    return Promise.resolve(true);
+  }
+
   read(path: string): Promise<Uint8Array> {
     const file = this.files.get(path);
     if (this.failRead || file === undefined) {

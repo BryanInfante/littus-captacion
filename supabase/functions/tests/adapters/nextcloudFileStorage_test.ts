@@ -376,13 +376,18 @@ Deno.test("Nextcloud storage omits status and the cause text on network failures
 });
 
 Deno.test("Nextcloud storage uploads an issued certificate PDF under the configured root and verifies it", async () => {
-  const calls: { url: string; method: string; contentType: string | null }[] =
-    [];
+  const calls: {
+    url: string;
+    method: string;
+    contentType: string | null;
+    ifNoneMatch: string | null;
+  }[] = [];
   const storage = createNextcloudFileStorage(config, (input, init) => {
     calls.push({
       url: String(input),
       method: init?.method ?? "GET",
       contentType: new Headers(init?.headers).get("content-type"),
+      ifNoneMatch: new Headers(init?.headers).get("if-none-match"),
     });
     if (init?.method === "MKCOL") {
       return Promise.resolve(new Response(null, { status: 201 }));
@@ -408,7 +413,49 @@ Deno.test("Nextcloud storage uploads an issued certificate PDF under the configu
     "https://cloud.example.invalid/remote.php/dav/files/user/Littus%20Root/certificados/ultrasonido-industrial-scan-a/2026/ECCIA-UT1-0A1B2C3D.pdf",
   );
   assertEquals(put?.contentType, "application/pdf");
+  assertEquals(put?.ifNoneMatch, null);
   assertEquals(calls.filter((call) => call.method === "MKCOL").length, 4);
+});
+
+Deno.test("Nextcloud conditional upload creates once and maps 412 to conflict", async () => {
+  let putStatus = 201;
+  const puts: Headers[] = [];
+  const storage = createNextcloudFileStorage(config, (input, init) => {
+    if (init?.method === "MKCOL") {
+      return Promise.resolve(new Response(null, { status: 201 }));
+    }
+    if (init?.method === "PUT") {
+      puts.push(new Headers(init.headers));
+      return Promise.resolve(new Response(null, { status: putStatus }));
+    }
+    if (init?.method === "PROPFIND") {
+      return Promise.resolve(
+        fileEvidence(new URL(String(input)).pathname, "application/pdf", 3),
+      );
+    }
+    throw new Error(`Unexpected method ${init?.method}`);
+  });
+  const bytes = new Uint8Array([1, 2, 3]);
+  assertEquals(
+    await storage.uploadIfAbsent!(
+      "plantillas/scan-a.pdf",
+      bytes,
+      "application/pdf",
+    ),
+    true,
+  );
+  assertEquals(puts[0].get("if-none-match"), "*");
+  putStatus = 412;
+  assertEquals(
+    await storage.uploadIfAbsent!(
+      "plantillas/scan-a.pdf",
+      bytes,
+      "application/pdf",
+    ),
+    false,
+  );
+  assertEquals(puts.length, 2);
+  assertEquals(puts[1].get("if-none-match"), "*");
 });
 
 Deno.test("Nextcloud storage reads an event template with Basic auth", async () => {

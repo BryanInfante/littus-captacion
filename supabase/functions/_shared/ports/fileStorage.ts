@@ -17,6 +17,12 @@ export class FileStorageUnavailableError extends Error {
 
 export interface FileStorage {
   upload(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  // Atomically creates a file without replacing one; false means it exists.
+  uploadIfAbsent?(
+    path: string,
+    bytes: Uint8Array,
+    contentType: string,
+  ): Promise<boolean>;
   delete(path: string): Promise<void>;
 }
 

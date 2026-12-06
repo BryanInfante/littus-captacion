@@ -110,7 +110,20 @@ export const generateCertificateTemplate = async (
       approvalPhrase,
     };
   }
-  await attempt(() => files.upload(path, template, "application/pdf"));
+  if (input.replace) {
+    await attempt(() => files.upload(path, template, "application/pdf"));
+  } else {
+    await attempt(async () => {
+      if (files.uploadIfAbsent === undefined) {
+        throw new Error("Atomic file creation is unavailable");
+      }
+      if (
+        !await files.uploadIfAbsent(path, template, "application/pdf")
+      ) {
+        throw new DomainError("TEMPLATE_ALREADY_EXISTS");
+      }
+    });
+  }
   return {
     kind: "published",
     templateExists,
