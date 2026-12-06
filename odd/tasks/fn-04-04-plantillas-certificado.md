@@ -133,26 +133,165 @@ Entrega `ask-on-risk`. Pruebas: `deno task check` y `deno task test:db`.
 
 ## Tasks
 
-| ID    | Specs   | Ruta                            | Estado    | Evidencia                  |
-| ----- | ------- | ------------------------------- | --------- | -------------------------- |
-| T1    | S12     | delegada (contexto)             | hecho     | 1d25966; revisión aprobada |
-| PT-01 | S1      | inline                          | hecho     | plan, "Resultado de PT-01" |
-| PT-02 | S4-S10  | delegada (respaldo de contexto) | hecho     | ver L4                     |
-| PT-03 | S3, S11 | delegada (respaldo de contexto) | hecho     | ver L6                     |
-| PT-04 | S2, S4  | inline                          | pendiente |                            |
-| PT-05 | S3, S4  | inline                          | pendiente |                            |
+| ID    | Specs   | Ruta                            | Estado | Evidencia                                   |
+| ----- | ------- | ------------------------------- | ------ | ------------------------------------------- |
+| T1    | S12     | delegada (contexto)             | hecho  | 1d25966; revisión aprobada                  |
+| PT-01 | S1      | inline                          | hecho  | plan, "Resultado de PT-01"                  |
+| PT-02 | S4-S10  | delegada (respaldo de contexto) | hecho  | ver L4                                      |
+| PT-03 | S3, S11 | delegada (respaldo de contexto) | hecho  | ver L6                                      |
+| PT-04 | S2, S4  | delegada (respaldo de contexto) | hecho  | 9bf7b3e, 1c01d37; L12-L14                   |
+| PT-05 | S3, S4  | delegada (respaldo de contexto) | hecho  | c04e03e; 438 pruebas; revisión aprobada L17 |
 
 ## Log
 
-- L6 (T1/S12, antes S11): RED: 2 éxitos vs. 1 esperado; GREEN app 14/14, adapter
-  23/23; writer y padre: check 427/427 (126 pasos). Commit 1d25966, revisión
-  review-2c8f3dc53fc3682a aprobada y acusada. Verificación independiente
-  estática favorable; ejecución no disponible: preparador no admite worktree.
-  Upload normal vs. 802b9c7: igual, salida 0.
-- L5 (2026-12-06, usuario): "ok, entonces haz la revisión y luego pasa al push".
-  Luego autorizó "Corregir preservando la rama original (recomendado)". T1
-  (PC-01) / S11 / delegada por contexto / en curso / commit pendiente. Rama
-  original intacta; corrección en `fix/certificate-template-no-clobber`.
+- L20 (2026-12-06): continuación de publicación en
+  `fix/certificate-template-no-clobber`, sin modificar la rama original
+  `docs/certificate-templates-plan` ni forzar el remoto. Corrección 1d25966: 199
+  líneas diff, revisión review-2c8f3dc53fc3682a aprobada y acusada.
+  Reaplicaciones: ad11273 → bc68d71; 0dfc160 → 2872d62; 9bf7b3e → 40c77d7;
+  1c01d37 → 5e42415; c04e03e → 3e07d2a. Checks del padre: 427 tras corregir, 428
+  tras PT-03 y 440 pruebas/126 pasos tras integrar runtime; todos salida 0. PDF:
+  6 pruebas; configuración de despliegue: 4 pruebas, ambas salida 0. Revisiones
+  aprobadas y acusadas: PT-03 review-8fb33937585c5fbc; runtime
+  review-58698f7e3db65bb4; configuración review-8c7f7ee58eb87ac7. Resto:
+  evaluación nativa sin revisión debida. Avisos no bloqueantes quedan como
+  trabajo separado; ninguno autoriza reabrir los candidatos aprobados. Remoto
+  `origin/docs/certificate-templates-plan` avanzado hasta 3e07d2a; este cierre
+  documental se publica a continuación. Sin despliegue, SQL remoto ni cambios de
+  producción. El riesgo concurrente aceptado en L5 queda sustituido por la
+  creación atómica de L19.
+
+- L19 (T1/S12, antes S11): RED: 2 éxitos vs. 1 esperado; GREEN app 14/14,
+  adapter 23/23; writer y padre: check 427/427 (126 pasos). Commit 1d25966,
+  revisión review-2c8f3dc53fc3682a aprobada y acusada. Verificación
+  independiente estática favorable; ejecución no disponible: preparador no
+  admite worktree. Upload normal vs. 802b9c7: igual, salida 0.
+- L18 (2026-12-06, usuario): "ok, entonces haz la revisión y luego pasa al
+  push". Luego autorizó "Corregir preservando la rama original (recomendado)" y
+  confirmó "ya te dije que si". T1 (PC-01) / S12 / delegada por contexto / hecho
+  / 1d25966. Rama original intacta; corrección en
+  `fix/certificate-template-no-clobber`.
+
+- L17 (2026-12-06): PT-05 hecho en `c04e03e` (234 líneas diff), aislado de
+  PT-04. Check completo del writer y del padre: 438 pruebas/126 pasos, salida 0;
+  verificador independiente y recheck del único defecto del runbook aprobados
+  (L16). Revisión nativa solo del rango
+  1c01d375f9691fa122564c2ad420d6860c0e60c2..c04e03e: `review-b4aaabfd85f13662`,
+  consentimiento explícito del usuario, lentes risk, readability y reliability;
+  aprobada y acusada, autoridad consumida. Preparación: primer intento rechazó
+  ref abreviada sin mutación; corregida a SHA completa. Luego
+  managed_assets_outdated resuelto por continuación sync --agent pi ofrecida por
+  el proveedor (job-5 salida 0), sin cambiar el repo. No hallazgos devueltos por
+  el coordinador. Cierre local FN-04-04 completo. Pendiente operativo, fuera de
+  esta entrega: publicar logo antes de arrancar operador, configurar secretos,
+  aplicar migración/cargar firmantes, imágenes privadas, despliegue y preview
+  real para probar recursos Edge; fallback 546 local sigue planificado, no
+  implementado. No push, deploy, SQL remoto ni cambios al Brand Kit realizados.
+  Este documento cierra en commit separado solo de evidencia, sin cambiar el
+  candidato nativo aprobado.
+
+- L16 (2026-12-06, usuario): "si" a continuación solo formato, un ciclo. Writer
+  `mxc3e4xh-7-pl8r`: formato corregido, check salida 0 (438 pruebas, 126 pasos),
+  diff check 0. Padre job-4 repite check/diff con salida 0. Verificador
+  `mxc3h2fa-8-m6ly`: 4 arquitectura pasan y 6 de 7 controles adicionales pasan;
+  detectó curl sin fallo HTTP en preview. Corrección única del padre:
+  `--fail-with-body` y diagnóstico seguro, salida no cero implica detenerse/no
+  aprobar PDF/eliminar descarga fallida. Recheck acotado `mxc3pw3q-9-9mpz`: 1
+  prueba estructural pasa, bloqueo liberado. No se ejecutó HTTP remoto ni SQL.
+  Límite de entrega PT-05: configuración y runbooks en commit separado de PT-04;
+  revisión nativa solo de este rango (item 5).
+
+- L15 (2026-12-06): PT-05 writer `mxc300ak-6-atpl` terminó parcial:
+  configuración operator, workflow, ratchet y runbooks/planes implementados. RED
+  focalizado salida 1 (3 pasan/1 falla), GREEN salida 0 (4 pasan).
+  `git diff --check` salida 0. `deno task check` falla formato: primer intento 5
+  archivos, segundo 4 (`README.md`, `EMAIL_OPERATIONS.md`, `PLAN-FUNNEL.md`,
+  `PLAN-PLANTILLAS-CERTIFICADO.md`); lint/typecheck/suite no llegaron a
+  ejecutarse. Agotados dos ciclos del worker; no hijos activos. Se pide
+  continuación acotada solo de formato en esos cuatro paths, mismo rol writer,
+  máximo un ciclo, `deno task check` y `git diff --check`, luego verificación
+  independiente de configuración de entrega (item 5). No desplegar ni aplicar
+  migraciones.
+
+- L14 (2026-12-06): segundo límite PT-04: `1c01d37` contiene únicamente
+  integración runtime, secreto y guarda WebDAV con sus pruebas (249 líneas
+  diff). ASSESS 9bf7b3e..1c01d37: native medium, reviewDue false (under_budget);
+  escalado item 2 exige verificador ya satisfecho por la revisión independiente
+  y el probe real del padre. No se inició revisión nativa al no estar debida.
+  PT-04 hecho; PT-05 comienza delegado por respaldo de contexto. Mantener
+  separado su commit de configuración/operación; nada de despliegue remoto.
+
+- L13 (2026-12-06): límite de entrega PT-04: `9bf7b3e` contiene únicamente
+  builder, geometría y pruebas/asset asociados (597 líneas; unidad cohesionada
+  algo mayor que 400). ASSESS del rango 0dfc160..9bf7b3e: medium, reviewDue
+  false. La integración runtime/secretos/guarda WebDAV va en un segundo commit
+  de riesgo independiente; no se revisa ni entrega el acumulado de la rama F4.
+
+- L12 (2026-12-06, usuario): "si" al probe corregido. `job-3` salida 0, 0.32s:
+  preload temporal fija solo hostname 127.0.0.1 y port 0, conservando el
+  entrypoint real y su handler. Sin `OPERATOR_SECRET`: HTTP 503 exacto
+  `{"error":"SERVICE_UNAVAILABLE"}`, x-request-id presente, sin CORS, sin
+  parsear el cuerpo JSON inválido. Proceso cerrado y preload eliminado. La
+  prueba dinámica S8 pendiente queda satisfecha; se normaliza PT-04 para
+  commits/revisión de riesgo antes de continuar PT-05.
+
+- L11 (2026-12-06, usuario): "si" al nuevo probe local del padre, puerto
+  efímero, límite 60s y limpieza. `job-2` salida 1 a los 56s. El proceso Deno
+  falló con `NotCapable: Requires net access to "0.0.0.0:8000"` porque el
+  `Deno.serve` explícito usa su dirección predeterminada, no la de los flags
+  `deno serve --host 127.0.0.1 --port 56474`. El arnés esperó readiness hasta
+  55s pese a ese error (bug del probe), cerró el hijo y no envió petición HTTP.
+  Fallo de preparación del probe, no evidencia de un defecto de la aplicación.
+  No se amplió permiso de red ni se reintentó. S8 dinámico aún no probado.
+  Próxima decisión propuesta: autorizar un probe corregido que limite de forma
+  explícita Deno.serve a loopback/puerto efímero mediante preload de prueba, sin
+  modificar fuentes de producto, límite 60s y cierre garantizado.
+
+- L10 (2026-12-06): continuación autorizada ejecutada. Writer `mxc1ft08-4-r3j2`
+  corrigió geometría, reserva vertical, lectura segura de firmas y arranque sin
+  secreto. 54 pruebas focalizadas pasan; suite completa repetida por el padre
+  (`job-1`): salida 0, 438 pruebas y 126 pasos. Fuentes reales Space
+  Grotesk/Inter: PDF estampado de 363288 bytes y cinco comprobaciones de acentos
+  con pdftotext pasan. Diferencial contra 0dfc160: solo cambia la lectura de
+  firmas solicitada, resto preservado. Lock limpio. Re-verificador
+  `mxc230qb-5-iiwu` libera tres bloqueos y confirma config/handler 503 sin
+  encontrar nuevos defectos; falta prueba dinámica de arranque. El probe de
+  proceso del writer agotó timeout 30s: fallo, no repetido ni migrado a
+  background. S8 sigue sin prueba completa. Se pide autorización específica para
+  un nuevo probe local finito, ejecutado por el padre con puerto efímero, límite
+  60s y limpieza del proceso, sin cambios de fuente. Sin commits, despliegue ni
+  datos de producción; PT-05 pendiente.
+
+- L9 (2026-12-06, usuario): "si" a la continuación acotada descrita en L8: padre
+  retira solo el drift de `deno.lock`, worker corrige los cuatro bloqueos con
+  máximo dos ciclos de corrección y luego pruebas y verificación independiente,
+  incluyendo fuentes reales. Sin hijos activos al autorizar. Limpieza
+  completada: JSON previo comparado con HEAD, solo se habían agregado Sharp y
+  sus dependencias; `git diff --exit-code -- deno.lock` salida 0.
+
+- L8 (2026-12-06): PT-04 parcial, sin commit. Writer `mxc0j70z-2-fqsj` terminó:
+  RED por módulo ausente; 21 pruebas focalizadas y `deno task check` 431 pasan,
+  tras correcciones de fixtures, formato y lint. Verificación independiente
+  `mxc11t0b-3-57nc`: FAIL S4/S8, PASS S2/S9. Bloqueos: una línea de título deja
+  el nombre debajo del subrayado; descripción válida puede superponerse a las
+  firmas; el adaptador WebDAV rechaza rutas `firmas/<archivo>.png`; falta de
+  secreto impide iniciar el runtime en vez de responder 503. Fuentes reales y
+  límite de CPU Edge no probados. El writer agregó involuntariamente Sharp al
+  lock (189 inserciones/1 eliminación), fuera de superficies permitidas: no se
+  entregará esa dependencia. Sin hijos activos. Se pide continuación humana
+  acotada: padre elimina solo el drift probado de `deno.lock`; writer corrige
+  esos cuatro hallazgos, máximo dos ciclos; luego suite y verificación
+  independiente. Sin despliegue ni cambios de producción.
+
+- L7 (2026-12-06, usuario): "esta es la ruta de littus brand kit
+  \"C:\Users\bryan\dev\littus-brand-kit\""; variable `LITTUS_BRAND_KIT`
+  persistida a nivel usuario y verificada. El kit declara `logo-light.png`, pero
+  `brands/eccia/assets/` solo contiene `.gitkeep`. El usuario responde "si" a
+  "¿Autorizás que, para estos certificados, use el logo existente del proyecto,
+  genere una copia al tamaño de impresión y conserve la tipografía del plan
+  aprobado como excepción a la marca?". PT-04 retoma por writer: disparador de
+  respaldo de contexto emitido por el runtime. No modificar el Brand Kit ni
+  producción. PT-05 sigue a PT-04.
 
 - L1 (2026-12-05, usuario): "si" a "¿Querés que arranque con el plan de
   FN-04-04, la generación de plantillas desde los datos del evento?".
